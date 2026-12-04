@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-
+from typing import Optional
 from pydantic import BaseModel, Field
 
 
@@ -17,10 +17,14 @@ class AccountCreate(BaseModel):
 
 
 class AccountUpdate(BaseModel):
-    name: str | None = Field(
+    name: Optional[str] = Field(
         default=None,
         min_length=1,
         max_length=100,
+    )
+    account_type: Optional[str] = Field(
+        default=None,
+        pattern="^(CASH|BANK|WALLET|OTHER)$",
     )
 
 
@@ -30,21 +34,19 @@ class AccountResponse(BaseModel):
     name: str
     account_type: str
     opening_balance: Decimal
-
-    # Calculated from opening balance + transactions.
     current_balance: Decimal
-
     is_archived: bool
     created_at: datetime
-    updated_at: datetime | None = None
+    updated_at: Optional[datetime] = None
 
     class Config:
-
         from_attributes = True
+
+
 class AccountSummaryResponse(BaseModel):
     account_id: str
     account_name: str
     account_type: str
     income: Decimal
     expense: Decimal
-    current_balance: Decimal        
+    current_balance: Decimal

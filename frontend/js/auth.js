@@ -1,6 +1,6 @@
 import APIClient from './api.js';
 
-class AuthManager {
+export class AuthManager {
   constructor() {
     this.currentUser = null;
   }
@@ -51,7 +51,6 @@ class AuthManager {
     window.location.hash = '#landing';
   }
 
-
   isAuthenticated() {
     return !!this.currentUser;
   }
@@ -62,3 +61,4 @@ class AuthManager {
 }
 
 export const authManager = new AuthManager();
+export default authManager;

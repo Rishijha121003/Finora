@@ -1,0 +1,422 @@
+Finora 3.0 — UI Specification
+1. UI Goal
+The UI should make one product idea obvious:
+Test a spending decision against what is already known to be coming.
+The interface must distinguish Actual financial data from Projected financial data at all times.
+2. Navigation
+Top-level navigation:
+Overview
+Transactions
+Accounts
+Plan
+Profile
+Plan contains: - Budgets - Forecast
+No separate navigation items for Goals, Reports, Insights, Pulse, Daily Safe Spend, or Forecast.
+3. Overview
+Overview has four primary information groups:
+Current Position
+Upcoming Commitments
+Projected Low Point
+Budget Status
+Current Position
+Show combined current account balance.
+Upcoming Commitments
+Show the next few meaningful expected income/expense events.
+Projected Low Point
+Show lowest projected balance in the next 30 days and date.
+Include a short explanation when useful.
+Budget Status
+Compact summary only. Detailed budget management lives in Plan.
+4. Transactions
+Primary actions: - Add income - Add expense - Record transfer
+Transaction list: - date - description - category - account - amount - type
+Actual transactions must be visually distinct from future commitments.
+5. Accounts
+Show: - account name - type - current balance
+Account actions: - create - edit - archive/delete where business rules permit - transfer between accounts
+No credit-card, loan, investment, or bank-sync UI.
+6. Plan
+Plan contains two sections:
+Budgets
+category
+limit
+spent
+remaining
+period status
+Forecast
+upcoming events
+projected balance
+lowest projected point
+runway
+safe spending capacity
+affordability check
+The forecast should be event-based rather than a visually dense daily calendar.
+7. Scheduled Commitments
+Commitment creation should support: - name/description - amount - direction - next due date - cadence
+Actual transaction creation is separate.
+The user must never mistake an expected commitment for an actual transaction.
+8. Can I Afford This?
+This is the primary interaction.
+Flow:
+User chooses “Can I Afford This?”
+Enters amount and date.
+Optionally selects category.
+Finora calculates a temporary projection.
+UI compares normal vs hypothetical lowest point.
+User sees a concrete consequence.
+User can close without saving or explicitly record it as a real transaction.
+Example:
+Adding ₹4,000 would reduce your projected lowest balance from ₹3,800 to ₹1,100 on October 28.
+Do not use arbitrary 0–100 financial-health scores.
+9. Goal Presentation
+No standalone Goals screen.
+Goal-related information appears inside Forecast as a targeted commitment and feasibility result.
+10. States
+Every major screen should define: - loading - empty - success - validation error - server error - insufficient-data state
+Important example:
+If no future commitments exist, Forecast should explain that the projection is based only on current known information rather than inventing future spending.
+11. Responsive Behavior
+Mobile is first-class.
+Keep primary actions reachable.
+Avoid wide tables on mobile.
+Use cards/rows where necessary.
+Do not create separate mobile-only business logic.
+Maintain the same domain behavior across screen sizes.
+12. UI Anti-Patterns
+Do not: - turn Overview into Dashboard 2.0 - add charts merely for decoration - create a separate screen for every calculated metric - mix actual and projected values without labels - hide the reasoning behind important forecast results
+Finora 3.0 — Architecture
+1. Architecture Goal
+Use the smallest architecture that gives strong separation of concerns and is easy to understand.
+2. Proposed Stack
+Backend: FastAPI
+Language: Python
+ORM: SQLAlchemy
+Validation: Pydantic
+Database: PostgreSQL
+Migrations: Alembic
+Authentication: JWT + password hashing
+Frontend: existing lightweight web client, kept simple
+API style: REST
+3. High-Level Architecture
+Frontend   |   vFastAPI Routes   |   vApplication / Domain Services   |   +--> Transaction Logic   +--> Account/Transfer Logic   +--> Budget Logic   +--> Scheduled Commitment Logic   +--> Forecast Logic   |   vSQLAlchemy Repositories / ORM   |   vPostgreSQL
+Authentication/authorization applies at the API boundary and service/data access boundary.
+4. Forecast Architecture
+Forecast is a deterministic domain service.
+Inputs: - combined current balance - scheduled commitments - relevant budget/goal information - optional hypothetical event
+Outputs: - event projections - lowest projected balance - lowest-point date - runway-related values - safe-spending capacity - explanatory causes
+The affordability check should call the same forecast calculation with an ephemeral hypothetical event.
+5. No Background Execution
+Finora 3.0 has zero background processes.
+Scheduled commitments are read/projected when requested.
+There is no: - Celery - Redis queue - Kafka - cron scheduler - worker process - microservice
+6. Separation
+Keep these responsibilities distinct:
+Routes: HTTP concerns
+Schemas: input/output validation
+Services: business rules and calculations
+ORM models: persistence representation
+Forecast service: forward projection
+Authentication service: identity/security concerns
+Do not duplicate balance calculations across endpoints.
+7. Transaction Boundaries
+Operations that modify multiple financial records must use database transactions.
+Transfers must update their paired ledger records atomically.
+Hypothetical affordability checks must not persist data.
+8. Error Handling
+Use consistent API error responses.
+Do not expose stack traces or database internals to users.
+9. Deployment Principle
+Prefer a single deployable application and a single primary database.
+Infrastructure complexity is not a product goal.
+Finora 3.0 — Database Design
+1. Core Entities
+Target entities:
+User
+Account
+Transaction
+Category
+Budget
+ScheduledCommitment
+A separate Goal table is not required initially.
+2. User
+Core fields: - id - name - email - password_hash - currency - created_at - updated_at
+Constraints: - email unique - password never stored in plaintext
+3. Account
+Core fields: - id - user_id - name - type - created_at - updated_at
+Type: - CASH - BANK
+Balance should be derived from transaction data rather than becoming a competing source of truth.
+4. Transaction
+Core fields: - id - user_id - account_id - type - amount - category_id where applicable - description - transaction_date - transfer_reference where applicable - created_at - updated_at
+Type: - INCOME - EXPENSE - TRANSFER
+Amount is positive; transaction type determines financial direction.
+5. Transfer Representation
+A transfer is represented by linked ledger entries.
+The source and destination belong to the same user.
+A transfer must not be included in income/expense aggregates.
+6. Category
+Core fields: - id - user_id nullable for system categories - name - type/usage as required by the finalized domain rules
+Keep category modeling small.
+7. Budget
+The exact model is intentionally unresolved until the budget design spike.
+Required eventual constraints: - clear period definition - category relationship - uniqueness within the intended period - unambiguous historical behavior
+Do not implement an assumed month-scoping model before this decision is finalized.
+8. ScheduledCommitment
+Candidate fields: - id - user_id - account_id where applicable - name/description - amount - direction - cadence - next_due_date - optional target amount/date for goal semantics - active flag - created_at - updated_at
+Important: - it is expected future data - it does not create transaction rows automatically - next occurrence is computed/read as needed
+9. Monetary Representation
+Use PostgreSQL numeric/decimal representation.
+Never use floating-point values as the authoritative monetary representation.
+10. Integrity
+Foreign keys should enforce ownership relationships where practical.
+Account, transaction, budget, category, and commitment access must be scoped to the authenticated user.
+Legacy nullable account_id behavior should be removed through migration.
+11. Indexing
+Likely useful indexes: - user_id - account_id - transaction_date - commitment next_due_date - budget period/category combination
+Only add indexes justified by actual query patterns.
+Finora 3.0 — API Specification
+1. API Principles
+RESTful resource-oriented endpoints
+JWT authentication
+Pydantic request/response schemas
+consistent error format
+user-scoped access
+monetary values represented precisely
+2. Authentication
+POST /auth/registerPOST /auth/loginGET  /auth/me
+Password change and account deletion may live under user/profile routes.
+3. Accounts
+GET    /accountsPOST   /accountsGET    /accounts/{id}PATCH  /accounts/{id}DELETE /accounts/{id}POST   /accounts/{id}/transfers
+Transfer endpoint must validate source/destination ownership and atomically create the paired ledger entries.
+4. Transactions
+GET    /transactionsPOST   /transactionsGET    /transactions/{id}PATCH  /transactions/{id}DELETE /transactions/{id}
+Support filtering by: - date range - type - category - account - search term
+5. Categories
+GET    /categoriesPOST   /categoriesPATCH  /categories/{id}DELETE /categories/{id}
+Keep category operations intentionally small.
+6. Budgets
+Candidate shape:
+GET    /budgetsPOST   /budgetsGET    /budgets/{id}PATCH  /budgets/{id}DELETE /budgets/{id}
+Exact request fields depend on the finalized budget model.
+7. Scheduled Commitments
+GET    /commitmentsPOST   /commitmentsGET    /commitments/{id}PATCH  /commitments/{id}DELETE /commitments/{id}
+These endpoints manage expected future data only.
+They must not automatically create transactions.
+8. Forecast
+GET /forecast
+Response concept:
+{  "horizon_days": 30,  "events": [],  "lowest_point": {    "amount": "1100.00",    "date": "2026-10-28"  },  "runway": {},  "safe_spending_capacity": {},  "explanations": []}
+Exact schema is finalized after business-rule decisions.
+9. Affordability Check
+POST /forecast/affordability-check
+Request concept:
+{  "amount": "4000.00",  "date": "2026-10-10",  "category_id": "..."}
+The endpoint must: 1. validate input 2. load current projection inputs 3. calculate baseline projection 4. calculate hypothetical projection 5. compare results 6. return the consequence 7. persist nothing
+10. Overview
+GET /overview
+Overview may aggregate: - current position - upcoming commitments - projected low point - budget summary
+The endpoint should reuse authoritative services rather than reimplementing financial calculations.
+11. API Security Rules
+Every protected resource must be scoped to the authenticated user.
+Never trust user_id supplied by the client as authorization.
+The server derives ownership from the authenticated identity.
+Finora 3.0 — Security
+1. Authentication
+Passwords stored only as strong password hashes.
+JWT used for authenticated API access.
+Tokens validated on protected routes.
+Authentication errors should not reveal sensitive account information.
+2. Authorization
+Authentication answers “who are you?”
+Authorization answers “can you access this record?”
+Every account, transaction, budget, category, and commitment query must be scoped to the authenticated user.
+Never authorize access solely because an object ID exists.
+3. Ownership
+Examples:
+User A cannot read User B’s account.
+User A cannot create a transfer into User B’s account.
+User A cannot modify User B’s transaction.
+User A cannot use User B’s scheduled commitment in a forecast.
+4. Input Validation
+Validate: - amounts - dates - enum values - IDs - required fields - pagination/filter parameters
+Reject malformed input before business logic.
+5. Financial Integrity
+Use exact decimal monetary values.
+Keep transfer operations atomic.
+Prevent invalid cross-user relationships.
+Do not allow hypothetical affordability checks to mutate the ledger.
+6. Database Security
+Use parameterized ORM/database operations.
+Do not construct unsafe raw SQL from user input.
+Keep secrets outside source control.
+Use environment-based configuration.
+7. API Error Security
+Do not expose: - stack traces - SQL statements - internal file paths - secret configuration - password hashes
+Return safe, structured errors.
+8. Sensitive Operations
+Password change and account deletion require authenticated ownership and appropriate validation.
+9. Security Testing
+At minimum test: - unauthenticated access - cross-user resource access - invalid JWT - invalid ownership - transfer ownership violations - malformed financial input - hypothetical endpoint non-persistence
+Finora 3.0 — Testing Strategy
+1. Testing Goal
+Tests should protect financial correctness and business rules, not merely increase coverage percentage.
+2. Unit Tests
+Money
+decimal precision
+positive amount validation
+aggregation correctness
+Transfers
+source decreases
+destination increases
+combined position unchanged
+cross-user transfer rejected
+Forecast
+income increases projection
+expense decreases projection
+multiple events are ordered correctly
+same-day events are handled consistently
+transfers do not alter combined forecast
+no future discretionary spending is invented
+30-day boundary is correct
+Affordability
+baseline projection is unchanged
+hypothetical expense changes only temporary result
+hypothetical event is never persisted
+comparison reports correct delta
+Scheduled Commitments
+next occurrence calculation
+cadence handling
+overdue commitment behavior
+edit/delete behavior
+Runway / Safe Spending
+deterministic result from same inputs
+safety-buffer boundary behavior
+insufficient-data behavior
+3. Integration Tests
+Test: - authentication + protected routes - account + transaction relationships - transfer atomicity - budget queries - commitment queries - forecast using real database data - affordability endpoint with real database state - user isolation
+4. API Tests
+Verify: - HTTP status - response schema - validation errors - authentication requirements - authorization - filtering/search behavior
+5. Regression Tests
+Every production bug should produce a regression test.
+Particular historical risk areas: - account ownership - balance calculations - database migrations - PostgreSQL grouping/aggregation - frontend/backend schema mismatch
+6. Test Philosophy
+Prefer a small number of meaningful tests around business rules over a large number of superficial endpoint tests.
+Finora 3.0 — Roadmap
+Phase 0 — Product Freeze
+Freeze PRD
+Resolve safety-buffer definition
+Resolve budget model
+Validate ScheduledCommitment/Goal representation
+Define exact forecast semantics
+Phase 1 — Foundation
+Project structure
+configuration
+PostgreSQL connection
+Alembic migrations
+authentication
+user isolation
+Phase 2 — Core Ledger
+accounts
+transactions
+categories
+transfers
+authoritative balance service
+financial integrity tests
+Phase 3 — Planning Data
+budget model
+scheduled commitments
+commitment CRUD
+cadence/next-occurrence calculation
+tests
+Phase 4 — Forecast Engine
+30-day event-based projection
+lowest projected point
+runway
+safe spending capacity
+explanation generation
+deterministic tests
+Phase 5 — Differentiating Interaction
+Can I Afford This?
+ephemeral hypothetical projection
+baseline vs hypothetical comparison
+record-as-transaction flow
+tests proving no accidental persistence
+Phase 6 — UI Integration
+Overview
+Transactions
+Accounts
+Plan
+Profile
+mobile responsiveness
+actual/projected visual distinction
+empty/error states
+Phase 7 — Hardening
+security review
+authorization tests
+migration review
+API consistency
+performance review
+regression suite
+documentation
+Phase 8 — Release
+version consistency
+production configuration
+deployment
+smoke tests
+final README/demo
+interview walkthrough preparation
+3.1 Deferred
+multi-hypothetical comparison
+60–90 day forecast
+per-account forecast
+separate Goal entity if necessary
+any other feature only after a fresh product review
+Finora 3.0 — Architecture & Product Decisions
+D1 — Forward-looking product identity
+Decision: Finora 3.0 focuses on decisions before money moves.
+Reason: Historical tracking is necessary infrastructure but is not sufficient differentiation.
+D2 — No recurring transaction engine
+Decision: Replace automatic recurring transaction generation with Scheduled Commitments.
+Reason: Forecasting needs expected future events, not automatically generated ledger rows. This removes scheduler, worker, idempotency, and hidden ledger mutation complexity.
+D3 — 30-day forecast
+Decision: Forecast only the next 30 days in 3.0.
+Reason: Bounded scope, lower uncertainty, easier explanation, and alignment with near-term financial decisions.
+D4 — Event-based projection
+Decision: Projection changes at known financial events rather than showing fabricated daily precision.
+Reason: More honest representation of known information and simpler computation.
+D5 — Combined forecast
+Decision: 3.0 uses a combined user-level financial projection.
+Reason: Per-account forecasting adds UI and domain complexity without being necessary for the core product promise.
+D6 — Goals are not a standalone module
+Decision: Goals are represented as targeted future commitments initially.
+Reason: The goal’s useful function is to test feasibility against the forward projection.
+Checkpoint: split the model if shared semantics create excessive conditional logic.
+D7 — Daily Safe Spend removed
+Decision: Remove the old budget-based Daily Safe Spend feature.
+Reason: It duplicates information and can conflict conceptually with the forward-looking projection.
+A forward commitment-aware spending capacity is retained as a distinct outcome.
+D8 — Pulse removed
+Decision: No composite financial-health score.
+Reason: Arbitrary scoring creates a less explainable product and does not directly drive a decision.
+D9 — One Plan area
+Decision: Budgets and Forecast live under Plan.
+Reason: They are part of the same forward planning experience.
+D10 — Overview is limited
+Decision: Overview has four primary information groups.
+Reason: Prevent Dashboard 2.0 and keep the product identity visible immediately.
+D11 — No background processes
+Decision: Zero background workers in 3.0.
+Reason: The product does not require automatic future ledger execution.
+D12 — Exact money representation
+Decision: Use decimal/numeric monetary representation.
+Reason: Financial amounts require exact arithmetic.
+D13 — Single authoritative balance path
+Decision: Balance calculation should be centralized.
+Reason: Prevent inconsistent numbers and duplicated/N+1 calculations across screens.
+D14 — Differentiating interaction
+Decision: “Can I Afford This?” is the primary differentiating user interaction.
+Reason: It turns the forecast from passive reporting into an active decision tool.
+D15 — Minimalism is a hard constraint
+Decision: No feature is carried from 2.0 merely because it already exists.
+Reason: 3.0 should be a coherent redesign, not feature accumulation.
+D16 — Unresolved by design
+The following remain open until design spikes: - exact budget period model - exact safety-buffer definition - final Goal/ScheduledCommitment model boundary - exact cadence representation - next-expected-income rule

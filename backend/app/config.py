@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Finora Personal Finance API"
-    VERSION: str = "1.3.0"
+    VERSION: str = "3.0.0"
     API_V1_STR: str = "/api/v1"
     
     # PostgreSQL connection string
@@ -23,14 +23,17 @@ class Settings(BaseSettings):
     
     # Explicit Allowed CORS Origins
     ALLOWED_ORIGINS: List[str] = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:5500",
-    "http://127.0.0.1:5500",
-    "http://localhost:8000",
-    "http://127.0.0.1:8000",
-    "https://usefinora.netlify.app"
-]
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://0.0.0.0:3000",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "http://0.0.0.0:5500",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://0.0.0.0:8000",
+        "https://usefinora.netlify.app",
+    ]
     
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod

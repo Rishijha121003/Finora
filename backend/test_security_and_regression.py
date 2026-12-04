@@ -1,31 +1,43 @@
-import urllib.request
-import urllib.error
+import os
 import json
 import uuid
 from decimal import Decimal
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "sec_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 def request(endpoint, method="GET", data=None, token=None, headers_extra=None):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if headers_extra:
         headers.update(headers_extra)
-        
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    
-    try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read().decode("utf-8")
-            return resp.status, resp.headers, json.loads(res_body) if res_body else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read().decode("utf-8")
-        return e.code, e.headers, json.loads(res_body) if res_body else None
 
-def run_tests():
+    url = endpoint if endpoint == "/" or endpoint.startswith("/api/v1") else f"/api/v1{endpoint}"
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
+    try:
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, resp.headers, res_body
+
+def test_security_and_regression_suite():
     print("==================================================")
     print(" FINORA V1.0.0 SECURITY & REGRESSION TEST SUITE ")
     print("==================================================\n")
@@ -94,6 +106,14 @@ def run_tests():
     assert status == 404
     print("PASSED: User A was blocked from assigning User B's private custom category! ✅")
 
+    # 5b. Security Check: User A attempting to update or delete User B's category returns 404 (no info disclosure)
+    print("\n--- 5b. Security Check: Cross-user Category Modification/Deletion (No Info Disclosure) ---")
+    status_edit, _, _ = request(f"/categories/{cat_b_id}", method="PUT", token=token_a, data={"name": "Hacked"})
+    status_del, _, _ = request(f"/categories/{cat_b_id}", method="DELETE", token=token_a)
+    assert status_edit == 404, f"Expected 404 for category update, got {status_edit}"
+    assert status_del == 404, f"Expected 404 for category delete, got {status_del}"
+    print("PASSED: User A attempting to update/delete User B's category returns 404 without info disclosure! ✅")
+
     # 6. Full Transaction CRUD & Dashboard Metrics Regression
     print("\n--- 6. Regression Testing: User A Normal Flow ---")
     _, _, categories = request("/categories", token=token_a)
@@ -114,13 +134,11 @@ def run_tests():
     })
     assert exp_tx["payment_method"] == "UPI"
 
-    # Dashboard Metrics Check
-    _, _, dash = request("/dashboard/summary?timeframe=month", token=token_a)
-    summary = dash["summary"]
-    print("Current Balance:", summary["current_balance"], "INR")
-    assert Decimal(str(summary["total_income"])) == Decimal("200000.00")
-    assert Decimal(str(summary["total_expense"])) == Decimal("45000.00")
-    assert Decimal(str(summary["current_balance"])) == Decimal("155000.00")
+    # Finora 3.0 Authoritative Position Check
+    _, _, ov = request("/overview", token=token_a)
+    current_bal = ov["current_position"]["combined_balance"]
+    print("Current Position Combined Balance:", current_bal, "INR")
+    assert Decimal(str(current_bal)) == Decimal("155000.00")
 
     # UPI Filter Check
     _, _, upi_res = request("/transactions?payment_method=UPI", token=token_a)
@@ -131,4 +149,4 @@ def run_tests():
     print("==================================================")
 
 if __name__ == "__main__":
-    run_tests()
+    test_security_and_regression_suite()

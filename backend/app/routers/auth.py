@@ -63,6 +63,7 @@ def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 @router.put("/profile", response_model=UserResponse)
+@router.put("/me", response_model=UserResponse)
 def update_profile(
     profile_in: UserProfileUpdate,
     db: Session = Depends(get_db),
@@ -72,6 +73,8 @@ def update_profile(
         current_user.name = profile_in.name.strip()
     if profile_in.currency_code is not None:
         current_user.currency_code = profile_in.currency_code.upper()
+    if profile_in.safety_buffer is not None:
+        current_user.safety_buffer = profile_in.safety_buffer
         
     db.commit()
     db.refresh(current_user)

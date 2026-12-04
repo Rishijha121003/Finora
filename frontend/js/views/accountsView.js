@@ -1,73 +1,76 @@
+// Finora 3.0 Accounts View — Calm Financial Vault
 import APIClient from '../api.js';
+import { formatCurrency, escapeHTML, CURRENCY_SYMBOLS } from '../currency.js';
+import { authManager } from '../auth.js';
 
 export async function renderAccountsView(container) {
+  const currencyCode = authManager.getUserCurrency() || 'INR';
+  const currencySymbol = CURRENCY_SYMBOLS[currencyCode] || currencyCode;
   let accounts = [];
-
-  const currencyCode = (window.authManager && window.authManager.getUserCurrency)
-    ? window.authManager.getUserCurrency()
-    : 'INR';
-
-  function formatCurr(amount) {
-    if (window.formatCurrency) return window.formatCurrency(amount, currencyCode);
-    return `₹${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-  }
+  let editingAccountId = null;
+  let deletingAccountId = null;
 
   container.innerHTML = `
-    <div class="view-container" style="max-width: 1280px; margin: 0 auto; padding: 1.5rem 1.5rem 3rem 1.5rem;">
-      <!-- Hero Header -->
-      <div class="view-header accounts-hero" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-        <div class="accounts-header-copy">
-          <div class="accounts-eyebrow" style="font-size: 0.75rem; font-weight: 800; color: #10B981; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.25rem;">Finora Vault</div>
-          <h1 style="font-size: 1.75rem; font-weight: 800; color: var(--text-main); margin: 0 0 0.25rem 0;">Accounts & Vault</h1>
-          <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0;">Organize your bank accounts, cash, and digital wallets in one place.</p>
+    <div class="accounts-container">
+      <!-- 1. Header Section -->
+      <div class="ledger-header-row">
+        <div>
+          <h1 class="ledger-title">Vault</h1>
+          <p class="ledger-subtitle">Organize your bank accounts, cash, and digital wallets in one place</p>
         </div>
 
-        <div class="accounts-header-actions" style="display: flex; gap: 0.75rem;">
-          <button id="transfer-money-btn" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.55rem 1rem; border-radius: 12px; font-size: 0.85rem; font-weight: 700;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-            <span>Transfer Money</span>
+        <div class="ledger-actions">
+          <button type="button" class="btn-secondary-editorial" id="btn-open-transfer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="7" y1="17" x2="17" y2="7"/>
+              <polyline points="7 7 17 7 17 17"/>
+            </svg>
+            <span>Transfer money</span>
           </button>
 
-          <button id="add-account-btn" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.55rem 1rem; border-radius: 12px; font-size: 0.85rem; font-weight: 700; background: #10B981; border: none; color: #FFF;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Add Account</span>
+          <button type="button" class="btn-terracotta" id="btn-open-add-account">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Add account</span>
           </button>
         </div>
       </div>
 
-      <!-- Portfolio Summary Section -->
-      <div id="accounts-summary" class="accounts-summary-shell" style="margin-bottom: 1.5rem;"></div>
-
-      <!-- Main Content Grid / List -->
-      <div id="accounts-content">
-        <p style="color: var(--text-muted);">Loading accounts...</p>
+      <!-- 2. Restrained Typographic Summary of Total Position -->
+      <div id="accounts-summary-container">
+        <div style="padding:2.5rem 0; text-align:center; color:var(--text-muted);">
+          <p style="font-family:var(--font-serif); font-size:1.15rem; font-style:italic;">Reading vault position...</p>
+        </div>
       </div>
 
-      <!-- Add Account Modal -->
-      <div id="account-modal" class="account-modal" hidden>
-        <div class="account-modal-content card" style="max-width: 460px; margin: 2rem auto; padding: 1.5rem; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 20px;">
-          <div class="account-modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-            <h2 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); margin: 0;">Add New Account</h2>
-            <button id="close-account-modal" type="button" style="background: none; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;">×</button>
+      <!-- 3. Accounts List / Grid -->
+      <div id="accounts-grid-container"></div>
+
+      <!-- 4. Add / Edit Account Modal -->
+      <div class="modal-overlay" id="account-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-bottom-sheet-handle"></div>
+          <div class="modal-header">
+            <div>
+              <div style="font-size:0.75rem; font-weight:700; color:var(--accent-terracotta); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:0.25rem;">Vault & Accounts</div>
+              <h3 class="modal-title" id="account-modal-title">Add Account</h3>
+            </div>
+            <button type="button" class="btn-close-modal" id="account-modal-close" aria-label="Close dialog">&times;</button>
           </div>
 
-          <form id="account-form" style="display: flex; flex-direction: column; gap: 1rem;">
-            <div class="form-group">
-              <label for="account-name" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Account Name</label>
-              <input
-                id="account-name"
-                class="form-control"
-                type="text"
-                maxlength="100"
-                placeholder="e.g. HDFC Checking / Main Wallet"
-                required
-                style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: var(--text-main);"
-              >
+          <form id="account-form" style="display:flex; flex-direction:column; gap:1.15rem;" novalidate>
+            <div id="account-form-error" style="display:none; padding:0.65rem 0.85rem; background:rgba(194,65,56,0.1); border:1px solid rgba(194,65,56,0.25); color:var(--danger); border-radius:var(--radius-sm); font-size:0.85rem; line-height:1.4;"></div>
+
+            <div class="form-group" style="margin:0;">
+              <label for="acc-name">Account Name</label>
+              <input type="text" id="acc-name" class="form-control" placeholder="e.g. HDFC Checking" required maxlength="100" />
             </div>
 
-            <div class="form-group">
-              <label for="account-type" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Account Type</label>
-              <select id="account-type" class="form-control" required style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(17, 27, 50, 0.95); border: 1px solid var(--glass-border); color: var(--text-main);">
+            <div class="form-group" style="margin:0;">
+              <label for="acc-type">Account Type</label>
+              <select id="acc-type" class="form-control finora-select" required>
                 <option value="BANK">Bank Account</option>
                 <option value="CASH">Cash</option>
                 <option value="WALLET">Digital Wallet</option>
@@ -75,445 +78,532 @@ export async function renderAccountsView(container) {
               </select>
             </div>
 
-            <div class="form-group">
-              <label for="opening-balance" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Opening Balance</label>
-              <input
-                id="opening-balance"
-                class="form-control"
-                type="number"
-                step="0.01"
-                value="0.00"
-                required
-                style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: var(--text-main);"
-              >
+            <div class="form-group" id="opening-balance-group" style="margin:0;">
+              <label for="acc-opening-balance" id="acc-opening-balance-label">Opening Balance <span id="acc-currency-display">(${currencySymbol})</span></label>
+              <input type="number" step="0.01" id="acc-opening-balance" class="form-control" placeholder="0.00" value="0.00" required />
+              <div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.35rem; line-height:1.4;">Balance in this account when you start tracking it.</div>
             </div>
 
-            <p id="account-form-error" style="color: #F43F5E; font-size: 0.82rem; margin: 0;" hidden></p>
-
-            <div class="account-form-actions" style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
-              <button id="cancel-account-btn" type="button" class="btn btn-secondary" style="padding: 0.55rem 1rem; border-radius: 10px;">Cancel</button>
-              <button id="save-account-btn" type="submit" class="btn btn-primary" style="padding: 0.55rem 1.25rem; border-radius: 10px; background: #10B981; border: none; color: #FFF; font-weight: 700;">Create Account</button>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:0.5rem;">
+              <button type="button" class="btn-secondary-editorial" id="btn-cancel-account">Cancel</button>
+              <button type="submit" class="btn-terracotta" id="btn-save-account">Save account</button>
             </div>
           </form>
         </div>
       </div>
 
-      <!-- Transfer Modal -->
-      <div id="transfer-modal" class="account-modal" hidden>
-        <div class="account-modal-content card" style="max-width: 460px; margin: 2rem auto; padding: 1.5rem; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 20px;">
-          <div class="account-modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-            <h2 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); margin: 0;">Transfer Money</h2>
-            <button id="close-transfer-modal" type="button" style="background: none; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;">×</button>
+      <!-- 5. Transfer Money Modal -->
+      <div class="modal-overlay" id="transfer-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="transfer-modal-heading">
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-bottom-sheet-handle"></div>
+          <div class="modal-header">
+            <div>
+              <div style="font-size:0.75rem; font-weight:700; color:var(--accent-terracotta); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:0.25rem;">Internal Transfer</div>
+              <h3 id="transfer-modal-heading" class="modal-title">Transfer Money</h3>
+            </div>
+            <button type="button" class="btn-close-modal" id="transfer-modal-close" aria-label="Close dialog">&times;</button>
           </div>
 
-          <form id="transfer-form" style="display: flex; flex-direction: column; gap: 1rem;">
-            <div class="form-group">
-              <label for="from-account" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">From Account</label>
-              <select id="from-account" class="form-control" required style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(17, 27, 50, 0.95); border: 1px solid var(--glass-border); color: var(--text-main);"></select>
+          <form id="transfer-form" style="display:flex; flex-direction:column; gap:1.15rem;">
+            <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.45; margin:0;">
+              Move funds between your accounts. Internal transfers reallocate funds without changing your total combined balance.
+            </p>
+
+            <div id="transfer-form-error" style="display:none; padding:0.65rem 0.85rem; background:rgba(194,65,56,0.1); border:1px solid rgba(194,65,56,0.25); color:var(--danger); border-radius:var(--radius-sm); font-size:0.85rem;"></div>
+
+            <div class="form-group" style="margin:0;">
+              <label for="transfer-from">Source Account (From)</label>
+              <select id="transfer-from" class="form-control finora-select" required></select>
             </div>
 
-            <div class="form-group">
-              <label for="to-account" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">To Account</label>
-              <select id="to-account" class="form-control" required style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(17, 27, 50, 0.95); border: 1px solid var(--glass-border); color: var(--text-main);"></select>
+            <div style="display:flex; align-items:center; justify-content:center; margin:-0.35rem 0; color:var(--text-muted);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <polyline points="19 12 12 19 5 12"/>
+              </svg>
             </div>
 
-            <div class="form-group">
-              <label for="transfer-amount" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Amount</label>
-              <input
-                id="transfer-amount"
-                class="form-control"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-                required
-                style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: var(--text-main);"
-              >
+            <div class="form-group" style="margin:0;">
+              <label for="transfer-to">Destination Account (To)</label>
+              <select id="transfer-to" class="form-control finora-select" required></select>
             </div>
 
-            <div class="form-group">
-              <label for="transfer-date" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Transfer Date</label>
-              <input
-                id="transfer-date"
-                class="form-control"
-                type="date"
-                required
-                style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: var(--text-main);"
-              >
+            <div class="form-group" style="margin:0;">
+              <label for="transfer-amount">Amount (${currencyCode})</label>
+              <input type="number" step="0.01" min="0.01" id="transfer-amount" class="form-control" placeholder="0.00" required />
             </div>
 
-            <div class="form-group">
-              <label for="transfer-note" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.4rem;">Note (Optional)</label>
-              <input
-                id="transfer-note"
-                class="form-control"
-                type="text"
-                placeholder="e.g. Savings allocation"
-                style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: var(--text-main);"
-              >
+            <div class="form-group" style="margin:0;">
+              <label for="transfer-note">Note (Optional)</label>
+              <input type="text" id="transfer-note" class="form-control" placeholder="e.g. ATM cash withdrawal, Savings transfer" />
             </div>
 
-            <p id="transfer-form-error" style="color: #F43F5E; font-size: 0.82rem; margin: 0;" hidden></p>
-
-            <div class="account-form-actions" style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
-              <button id="cancel-transfer-btn" type="button" class="btn btn-secondary" style="padding: 0.55rem 1rem; border-radius: 10px;">Cancel</button>
-              <button id="save-transfer-btn" type="submit" class="btn btn-primary" style="padding: 0.55rem 1.25rem; border-radius: 10px; background: #6366F1; border: none; color: #FFF; font-weight: 700;">Submit Transfer</button>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:0.5rem;">
+              <button type="button" class="btn-secondary-editorial" id="btn-cancel-transfer">Cancel</button>
+              <button type="submit" class="btn-terracotta" id="btn-submit-transfer">Confirm transfer</button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <!-- 6. Delete Account Confirmation Modal -->
+      <div class="modal-overlay" id="delete-account-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-heading">
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-bottom-sheet-handle"></div>
+          <div class="modal-header">
+            <div>
+              <div style="font-size:0.75rem; font-weight:700; color:var(--danger); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:0.25rem;">Confirm Deletion</div>
+              <h3 id="delete-modal-heading" class="modal-title">Delete Account</h3>
+            </div>
+            <button type="button" class="btn-close-modal" id="delete-account-modal-close" aria-label="Close dialog">&times;</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:1.15rem;">
+            <p style="font-size:0.92rem; color:var(--text-primary); line-height:1.5; margin:0;">
+              Are you sure you want to delete <strong id="delete-account-name" style="font-weight:600;"></strong>?
+            </p>
+            <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.45; margin:0; padding:0.75rem 0.9rem; background:rgba(43,38,34,0.03); border-radius:var(--radius-sm); border:1px solid var(--border-subtle);">
+              Associated transactions will remain preserved in your financial ledger history.
+            </p>
+            <div id="delete-account-error" style="display:none; padding:0.65rem 0.85rem; background:rgba(194,65,56,0.1); border:1px solid rgba(194,65,56,0.25); color:var(--danger); border-radius:var(--radius-sm); font-size:0.85rem;"></div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:0.25rem;">
+              <button type="button" class="btn-secondary-editorial" id="btn-cancel-delete-account">Cancel</button>
+              <button type="button" class="btn-terracotta" id="btn-confirm-delete-account" style="background:var(--danger); border-color:var(--danger);">Delete account</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   `;
 
-  const content = container.querySelector('#accounts-content');
-  const summaryCard = container.querySelector('#accounts-summary');
+  // Attach Modal Open & Close Listeners
+  const accModal = document.getElementById('account-modal-overlay');
+  const transferModal = document.getElementById('transfer-modal-overlay');
+  const deleteModal = document.getElementById('delete-account-modal-overlay');
 
-  const accountModal = container.querySelector('#account-modal');
-  const accountForm = container.querySelector('#account-form');
-  const accountError = container.querySelector('#account-form-error');
-  const saveAccountButton = container.querySelector('#save-account-btn');
+  const closeAccountModal = () => {
+    if (accModal) accModal.classList.remove('active');
+    editingAccountId = null;
+  };
 
-  const transferModal = container.querySelector('#transfer-modal');
-  const transferForm = container.querySelector('#transfer-form');
-  const transferError = container.querySelector('#transfer-form-error');
-  const saveTransferButton = container.querySelector('#save-transfer-btn');
+  const closeTransferModal = () => {
+    if (transferModal) transferModal.classList.remove('active');
+  };
 
-  const fromAccountSelect = container.querySelector('#from-account');
-  const toAccountSelect = container.querySelector('#to-account');
+  const closeDeleteModal = () => {
+    if (deleteModal) deleteModal.classList.remove('active');
+    deletingAccountId = null;
+  };
 
-  async function loadAccounts() {
-    content.innerHTML = `
-      <div style="padding: 2.5rem; text-align: center; color: var(--text-muted); background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 20px;">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2" style="animation: spin 1s linear infinite; margin-bottom: 0.5rem;">
-          <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
-          <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"></path>
-        </svg>
-        <div style="font-weight: 600; font-size: 0.9rem;">Fetching account balances...</div>
-      </div>
-    `;
-    summaryCard.innerHTML = `
-      <div style="padding: 1.5rem; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 20px; text-align: center;">
-        <div style="height: 20px; width: 140px; background: rgba(255,255,255,0.06); border-radius: 6px; margin: 0 auto 0.5rem auto;"></div>
-        <div style="height: 32px; width: 220px; background: rgba(255,255,255,0.06); border-radius: 6px; margin: 0 auto;"></div>
-      </div>
-    `;
+  document.getElementById('account-modal-close')?.addEventListener('click', closeAccountModal);
+  document.getElementById('btn-cancel-account')?.addEventListener('click', closeAccountModal);
+  accModal?.addEventListener('click', (e) => {
+    if (e.target === accModal) closeAccountModal();
+  });
 
+  document.getElementById('transfer-modal-close')?.addEventListener('click', closeTransferModal);
+  document.getElementById('btn-cancel-transfer')?.addEventListener('click', closeTransferModal);
+  transferModal?.addEventListener('click', (e) => {
+    if (e.target === transferModal) closeTransferModal();
+  });
+
+  document.getElementById('delete-account-modal-close')?.addEventListener('click', closeDeleteModal);
+  document.getElementById('btn-cancel-delete-account')?.addEventListener('click', closeDeleteModal);
+  deleteModal?.addEventListener('click', (e) => {
+    if (e.target === deleteModal) closeDeleteModal();
+  });
+
+  document.getElementById('btn-confirm-delete-account')?.addEventListener('click', async () => {
+    if (!deletingAccountId) return;
+    const confirmBtn = document.getElementById('btn-confirm-delete-account');
+    const errEl = document.getElementById('delete-account-error');
+    if (confirmBtn) confirmBtn.disabled = true;
     try {
-      const [accountsData, summaryData] = await Promise.all([
-        APIClient.getAccounts(),
-        APIClient.getAccountSummary().catch(() => [])
-      ]);
-
-      accounts = accountsData;
-
-      const summaryMap = {};
-      (summaryData || []).forEach(item => {
-        summaryMap[item.account_name] = item;
-        if (item.account_id) {
-          summaryMap[item.account_id] = item;
-        }
-      });
-
-      const totalBalance = accounts.reduce((sum, account) => sum + Number(account.current_balance || 0), 0);
-      const totalIncome = accounts.reduce((sum, account) => {
-        const summary = summaryMap[account.id] || summaryMap[account.name] || {};
-        return sum + Number(summary.income || 0);
-      }, 0);
-      const totalExpense = accounts.reduce((sum, account) => {
-        const summary = summaryMap[account.id] || summaryMap[account.name] || {};
-        return sum + Number(summary.expense || 0);
-      }, 0);
-
-      // Render Portfolio Summary Card
-      summaryCard.innerHTML = `
-        <div class="card accounts-summary-card" style="padding: 1.5rem; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(17, 27, 50, 0.95)); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 24px;">
-          <div class="accounts-summary-copy" style="margin-bottom: 1.25rem;">
-            <div class="accounts-eyebrow" style="font-size: 0.75rem; font-weight: 800; color: #10B981; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 0.2rem;">Portfolio Overview</div>
-            <h2 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin: 0;">Total Financial Vault</h2>
-          </div>
-
-          <div class="accounts-summary-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;">
-            <div class="accounts-summary-stat primary" style="background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 1rem; border-radius: 16px;">
-              <span class="accounts-summary-label" style="display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.3rem;">Total Balance</span>
-              <span class="accounts-summary-value" style="font-size: 1.35rem; font-weight: 800; color: #10B981;">${formatCurr(totalBalance)}</span>
-            </div>
-
-            <div class="accounts-summary-stat accent" style="background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 1rem; border-radius: 16px;">
-              <span class="accounts-summary-label" style="display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.3rem;">Active Accounts</span>
-              <span class="accounts-summary-value" style="font-size: 1.35rem; font-weight: 800; color: var(--text-main);">${accounts.length}</span>
-            </div>
-
-            <div class="accounts-summary-stat income" style="background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 1rem; border-radius: 16px;">
-              <span class="accounts-summary-label" style="display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.3rem;">Total Income</span>
-              <span class="accounts-summary-value" style="font-size: 1.35rem; font-weight: 800; color: #10B981;">${formatCurr(totalIncome)}</span>
-            </div>
-
-            <div class="accounts-summary-stat expense" style="background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 1rem; border-radius: 16px;">
-              <span class="accounts-summary-label" style="display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.3rem;">Total Expense</span>
-              <span class="accounts-summary-value" style="font-size: 1.35rem; font-weight: 800; color: #F43F5E;">${formatCurr(totalExpense)}</span>
-            </div>
-          </div>
-        </div>
-      `;
-
-      if (!accounts.length) {
-        content.innerHTML = `
-          <div class="card empty-state accounts-empty-state" style="padding: 3rem 1.5rem; text-align: center; background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 24px;">
-            <div style="width: 54px; height: 54px; border-radius: 16px; background: rgba(16, 185, 129, 0.12); color: #10B981; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
-              </svg>
-            </div>
-            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); margin: 0 0 0.4rem 0;">No accounts found</h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0 0 1.25rem 0; max-width: 400px; margin-left: auto; margin-right: auto;">
-              Create your first Bank, Cash, or Digital Wallet account to start tracking transactions and balances.
-            </p>
-            <button id="empty-add-account-btn" type="button" class="btn btn-primary" style="padding: 0.6rem 1.25rem; border-radius: 12px; background: #10B981; border: none; color: #FFF; font-weight: 700;">
-              + Create First Account
-            </button>
-          </div>
-        `;
-
-        const emptyAddBtn = content.querySelector('#empty-add-account-btn');
-        if (emptyAddBtn) {
-          emptyAddBtn.addEventListener('click', openAccountModal);
-        }
-        return;
+      await APIClient.archiveAccount(deletingAccountId);
+      if (window.showToast) window.showToast('Account deleted.', 'success');
+      closeDeleteModal();
+      loadAccounts();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || 'Failed to delete account.';
+        errEl.style.display = 'block';
       }
-
-      // Render Account Cards Grid
-      content.innerHTML = `
-        <div class="accounts-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;">
-          ${accounts.map(account => {
-            const rawType = (account.account_type || 'BANK').toUpperCase();
-            const summary = summaryMap[account.id] || summaryMap[account.name] || {};
-            const incomeAmt = Number(summary.income || 0);
-            const expenseAmt = Number(summary.expense || 0);
-
-            let typeLabel = 'Bank Account';
-            let iconClass = 'green';
-            let typeIconSvg = `
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="3" y1="21" x2="21" y2="21"/>
-                <line x1="3" y1="10" x2="21" y2="10"/>
-                <polyline points="5 10 12 3 19 10"/>
-                <line x1="6" y1="18" x2="6" y2="10"/>
-                <line x1="10" y1="18" x2="10" y2="10"/>
-                <line x1="14" y1="18" x2="14" y2="10"/>
-                <line x1="18" y1="18" x2="18" y2="10"/>
-              </svg>
-            `;
-
-            if (rawType === 'CASH') {
-              typeLabel = 'Cash';
-              iconClass = 'blue';
-              typeIconSvg = `
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/>
-                  <path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/>
-                  <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"/>
-                </svg>
-              `;
-            } else if (rawType === 'WALLET') {
-              typeLabel = 'Digital Wallet';
-              iconClass = 'purple';
-              typeIconSvg = `
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="4" width="20" height="16" rx="2"/>
-                  <path d="M6 8h12"/>
-                  <path d="M6 12h8"/>
-                </svg>
-              `;
-            } else if (rawType === 'OTHER') {
-              typeLabel = 'Other';
-              iconClass = 'orange';
-              typeIconSvg = `
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M16 12l-4-4-4 4M12 8v8"/>
-                </svg>
-              `;
-            }
-
-            return `
-              <article class="card account-card-v2" style="background: var(--bg-card); border: 1px solid var(--glass-border); padding: 1.35rem; border-radius: 20px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                  <div class="account-card-header" style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
-                    <div class="factor-v2-icon-box ${iconClass}" style="width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
-                      ${typeIconSvg}
-                    </div>
-                    <div class="account-card-title-wrap" style="flex: 1; overflow: hidden;">
-                      <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0 0 0.15rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHTML(account.name)}</h3>
-                      <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 0.12rem 0.45rem; border-radius: 6px;">${typeLabel}</span>
-                    </div>
-                  </div>
-
-                  <div class="account-card-balance-pane" style="background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border); padding: 1rem; border-radius: 14px; margin-bottom: 1rem;">
-                    <div class="account-card-balance-label" style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; margin-bottom: 0.2rem;">Current Balance</div>
-                    <div class="account-card-balance" style="font-size: 1.6rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.3rem;">${formatCurr(account.current_balance)}</div>
-                    <div class="account-card-opening" style="font-size: 0.75rem; color: var(--text-muted);">Opening Balance • ${formatCurr(account.opening_balance)}</div>
-                  </div>
-                </div>
-
-                <div class="account-card-footer" style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.75rem; border-top: 1px solid var(--glass-border);">
-                  <div style="display: flex; flex-direction: column;">
-                    <span style="font-size: 0.68rem; color: var(--text-muted); font-weight: 700;">TOTAL INCOME</span>
-                    <span style="font-size: 0.85rem; font-weight: 800; color: #10B981;">↑ ${formatCurr(incomeAmt)}</span>
-                  </div>
-                  <div style="display: flex; flex-direction: column; text-align: right;">
-                    <span style="font-size: 0.68rem; color: var(--text-muted); font-weight: 700;">TOTAL EXPENSE</span>
-                    <span style="font-size: 0.85rem; font-weight: 800; color: #F43F5E;">↓ ${formatCurr(expenseAmt)}</span>
-                  </div>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
-      `;
-    } catch (error) {
-      content.innerHTML = `
-        <div class="card empty-state accounts-empty-state error-state" style="padding: 2.5rem; text-align: center; background: var(--bg-card); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: 20px;">
-          <h3 style="color: #F43F5E; font-size: 1.1rem; font-weight: 800; margin-bottom: 0.4rem;">Could not load accounts</h3>
-          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 1.25rem;">${escapeHTML(error.message || 'An API error occurred while loading your financial accounts.')}</p>
-          <button id="retry-accounts-btn" type="button" class="btn btn-primary" style="padding: 0.55rem 1.2rem; border-radius: 10px; background: #6366F1; border: none; color: #FFF; font-weight: 700;">Retry</button>
-        </div>
-      `;
-      const retryBtn = content.querySelector('#retry-accounts-btn');
-      if (retryBtn) {
-        retryBtn.addEventListener('click', loadAccounts);
-      }
-    }
-  }
-
-  function openAccountModal() {
-    accountModal.hidden = false;
-    accountError.hidden = true;
-    const nameInput = container.querySelector('#account-name');
-    if (nameInput) nameInput.focus();
-  }
-
-  function closeAccountModal() {
-    accountModal.hidden = true;
-    accountForm.reset();
-    const opBal = container.querySelector('#opening-balance');
-    if (opBal) opBal.value = '0.00';
-    accountError.hidden = true;
-  }
-
-  function openTransferModal() {
-    if (accounts.length < 2) {
-      alert('You need at least two accounts to execute an inter-account transfer.');
-      return;
-    }
-
-    const options = accounts.map(account => `
-      <option value="${account.id}">
-        ${escapeHTML(account.name)} (${formatCurr(account.current_balance)})
-      </option>
-    `).join('');
-
-    fromAccountSelect.innerHTML = options;
-    toAccountSelect.innerHTML = options;
-
-    if (accounts.length > 1) {
-      toAccountSelect.selectedIndex = 1;
-    }
-
-    const dateInput = container.querySelector('#transfer-date');
-    if (dateInput) {
-      dateInput.value = new Date().toISOString().split('T')[0];
-    }
-
-    transferError.hidden = true;
-    transferModal.hidden = false;
-  }
-
-  function closeTransferModal() {
-    transferModal.hidden = true;
-    transferForm.reset();
-    transferError.hidden = true;
-  }
-
-  // Event Listeners
-  container.querySelector('#add-account-btn').addEventListener('click', openAccountModal);
-  container.querySelector('#close-account-modal').addEventListener('click', closeAccountModal);
-  container.querySelector('#cancel-account-btn').addEventListener('click', closeAccountModal);
-
-  container.querySelector('#transfer-money-btn').addEventListener('click', openTransferModal);
-  container.querySelector('#close-transfer-modal').addEventListener('click', closeTransferModal);
-  container.querySelector('#cancel-transfer-btn').addEventListener('click', closeTransferModal);
-
-  accountForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-
-    const name = container.querySelector('#account-name').value.trim();
-    const accountType = container.querySelector('#account-type').value;
-    const openingBalance = container.querySelector('#opening-balance').value;
-
-    accountError.hidden = true;
-    saveAccountButton.disabled = true;
-    saveAccountButton.textContent = 'Creating...';
-
-    try {
-      await APIClient.createAccount({
-        name,
-        account_type: accountType,
-        opening_balance: openingBalance
-      });
-
-      closeAccountModal();
-      await loadAccounts();
-    } catch (error) {
-      accountError.textContent = error.message;
-      accountError.hidden = false;
     } finally {
-      saveAccountButton.disabled = false;
-      saveAccountButton.textContent = 'Create Account';
+      if (confirmBtn) confirmBtn.disabled = false;
     }
   });
 
-  transferForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAccountModal();
+      closeTransferModal();
+      closeDeleteModal();
+    }
+  });
 
-    const fromAccountId = fromAccountSelect.value;
-    const toAccountId = toAccountSelect.value;
-    const amount = container.querySelector('#transfer-amount').value;
-    const transferDate = container.querySelector('#transfer-date').value;
-    const note = container.querySelector('#transfer-note').value.trim();
+  // Open Add Account
+  document.getElementById('btn-open-add-account')?.addEventListener('click', () => {
+    editingAccountId = null;
+    const curr = authManager.getUserCurrency() || 'INR';
+    const sym = CURRENCY_SYMBOLS[curr] || curr;
+    const currDisplay = document.getElementById('acc-currency-display');
+    if (currDisplay) currDisplay.textContent = `(${sym})`;
 
-    if (fromAccountId === toAccountId) {
-      transferError.textContent = 'From account and to account must be different.';
-      transferError.hidden = false;
+    document.getElementById('account-modal-title').textContent = 'Add Account';
+    const saveBtn = document.getElementById('btn-save-account');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save account';
+    }
+    document.getElementById('acc-name').value = '';
+    document.getElementById('acc-type').value = 'BANK';
+    const opBal = document.getElementById('acc-opening-balance');
+    if (opBal) {
+      opBal.value = '0.00';
+      opBal.setAttribute('required', 'required');
+    }
+    document.getElementById('opening-balance-group').style.display = 'block';
+    const errBox = document.getElementById('account-form-error');
+    if (errBox) errBox.style.display = 'none';
+    if (accModal) accModal.classList.add('active');
+    setTimeout(() => document.getElementById('acc-name')?.focus(), 50);
+  });
+
+  // Open Edit Account Helper
+  const openEditAccountModal = (acc) => {
+    if (!acc) return;
+    editingAccountId = acc.id;
+    document.getElementById('account-modal-title').textContent = 'Edit Account';
+    const saveBtn = document.getElementById('btn-save-account');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save changes';
+    }
+    document.getElementById('acc-name').value = acc.name || '';
+    document.getElementById('acc-type').value = acc.account_type || 'BANK';
+    const opBal = document.getElementById('acc-opening-balance');
+    if (opBal) {
+      opBal.removeAttribute('required');
+    }
+    document.getElementById('opening-balance-group').style.display = 'none';
+    const errBox = document.getElementById('account-form-error');
+    if (errBox) errBox.style.display = 'none';
+    if (accModal) accModal.classList.add('active');
+    setTimeout(() => document.getElementById('acc-name')?.focus(), 50);
+  };
+
+  // Open Delete Account Helper
+  const openDeleteAccountModal = (acc) => {
+    if (!acc) return;
+    deletingAccountId = acc.id;
+    const nameEl = document.getElementById('delete-account-name');
+    if (nameEl) nameEl.textContent = `“${acc.name}”`;
+    const errEl = document.getElementById('delete-account-error');
+    if (errEl) errEl.style.display = 'none';
+    if (deleteModal) deleteModal.classList.add('active');
+  };
+
+  // Delegated Card Actions on Grid Container (Bulletproof interaction handling)
+  document.getElementById('accounts-grid-container')?.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('.btn-edit-account');
+    if (editBtn) {
+      const id = editBtn.getAttribute('data-id');
+      const acc = accounts.find(a => String(a.id) === String(id));
+      if (acc) openEditAccountModal(acc);
       return;
     }
 
-    transferError.hidden = true;
-    saveTransferButton.disabled = true;
-    saveTransferButton.textContent = 'Transferring...';
+    const deleteBtn = e.target.closest('.btn-delete-account');
+    if (deleteBtn) {
+      const id = deleteBtn.getAttribute('data-id');
+      const acc = accounts.find(a => String(a.id) === String(id));
+      if (acc) openDeleteAccountModal(acc);
+      return;
+    }
+  });
+
+  // Open Transfer Modal
+  document.getElementById('btn-open-transfer')?.addEventListener('click', () => {
+    if (accounts.length < 2) {
+      if (window.showToast) {
+        window.showToast('You need at least two accounts to transfer money between them.', 'warning');
+      }
+      return;
+    }
+    const fromSelect = document.getElementById('transfer-from');
+    const toSelect = document.getElementById('transfer-to');
+    if (fromSelect && toSelect) {
+      fromSelect.innerHTML = accounts.map(a => `<option value="${a.id}">${escapeHTML(a.name)} (${formatCurrency(a.current_balance, currencyCode)})</option>`).join('');
+      toSelect.innerHTML = accounts.map((a, idx) => `<option value="${a.id}" ${idx === 1 ? 'selected' : ''}>${escapeHTML(a.name)}</option>`).join('');
+    }
+    document.getElementById('transfer-amount').value = '';
+    document.getElementById('transfer-note').value = '';
+    document.getElementById('transfer-form-error').style.display = 'none';
+    if (transferModal) transferModal.classList.add('active');
+  });
+
+  // Account Form Submit & Validation UX
+  document.getElementById('account-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('account-form-error');
+    if (errBox) errBox.style.display = 'none';
+
+    const nameInput = document.getElementById('acc-name');
+    const name = nameInput ? nameInput.value.trim() : '';
+
+    if (!name) {
+      if (errBox) {
+        errBox.textContent = 'Please enter an account name.';
+        errBox.style.display = 'block';
+      }
+      nameInput?.focus();
+      return;
+    }
+
+    const account_type = document.getElementById('acc-type')?.value || 'BANK';
+    let opening_balance = 0;
+
+    if (!editingAccountId) {
+      const balanceInput = document.getElementById('acc-opening-balance');
+      const rawBalance = balanceInput ? balanceInput.value.trim() : '';
+      if (rawBalance === '' || isNaN(Number(rawBalance))) {
+        if (errBox) {
+          errBox.textContent = 'Please enter a valid opening balance (e.g. 0.00).';
+          errBox.style.display = 'block';
+        }
+        balanceInput?.focus();
+        return;
+      }
+      opening_balance = parseFloat(rawBalance);
+    }
+
+    const saveBtn = document.getElementById('btn-save-account');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = editingAccountId ? 'Saving...' : 'Saving account...';
+    }
+
+    try {
+      if (editingAccountId) {
+        await APIClient.updateAccount(editingAccountId, { name, account_type });
+        if (window.showToast) window.showToast('Account updated.', 'success');
+      } else {
+        await APIClient.createAccount({ name, account_type, opening_balance });
+        if (window.showToast) window.showToast('Account created.', 'success');
+      }
+      closeAccountModal();
+      loadAccounts();
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Failed to save account. Please check your inputs and try again.';
+        errBox.style.display = 'block';
+      }
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = editingAccountId ? 'Save changes' : 'Save account';
+      }
+    }
+  });
+
+  // Clear errors when typing in inputs
+  document.getElementById('acc-name')?.addEventListener('input', () => {
+    const errBox = document.getElementById('account-form-error');
+    if (errBox) errBox.style.display = 'none';
+  });
+  document.getElementById('acc-opening-balance')?.addEventListener('input', () => {
+    const errBox = document.getElementById('account-form-error');
+    if (errBox) errBox.style.display = 'none';
+  });
+
+  // Transfer Form Submit
+  document.getElementById('transfer-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('transfer-form-error');
+    errBox.style.display = 'none';
+
+    const from_account_id = document.getElementById('transfer-from').value;
+    const to_account_id = document.getElementById('transfer-to').value;
+    const amount = parseFloat(document.getElementById('transfer-amount').value);
+    const note = document.getElementById('transfer-note').value.trim() || undefined;
+
+    if (from_account_id === to_account_id) {
+      errBox.textContent = 'Source and destination accounts must be different.';
+      errBox.style.display = 'block';
+      return;
+    }
+
+    if (!amount || amount <= 0) {
+      errBox.textContent = 'Please enter an amount greater than 0.';
+      errBox.style.display = 'block';
+      return;
+    }
 
     try {
       await APIClient.createTransfer({
-        from_account_id: fromAccountId,
-        to_account_id: toAccountId,
+        from_account_id,
+        to_account_id,
         amount,
-        transfer_date: transferDate,
-        note: note || null
+        transfer_date: new Date().toISOString().split('T')[0],
+        note
       });
-
+      if (window.showToast) window.showToast('Transfer completed successfully.', 'success');
       closeTransferModal();
-      await loadAccounts();
-    } catch (error) {
-      transferError.textContent = error.message;
-      transferError.hidden = false;
-    } finally {
-      saveTransferButton.disabled = false;
-      saveTransferButton.textContent = 'Submit Transfer';
+      loadAccounts();
+    } catch (err) {
+      errBox.textContent = err.message || 'Failed to complete transfer.';
+      errBox.style.display = 'block';
     }
   });
 
   await loadAccounts();
-}
 
-function escapeHTML(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  async function loadAccounts() {
+    const summaryContainer = document.getElementById('accounts-summary-container');
+    const gridContainer = document.getElementById('accounts-grid-container');
+    if (!summaryContainer || !gridContainer) return;
+
+    try {
+      const [accList, summaryData] = await Promise.all([
+        APIClient.getAccounts(),
+        APIClient.getAccountSummary().catch(() => [])
+      ]);
+
+      accounts = accList || [];
+
+      // Calculate totals
+      const totalBalance = accounts.reduce((sum, a) => sum + (parseFloat(a.current_balance) || 0), 0);
+      const totalIncome = (summaryData || []).reduce((sum, s) => sum + (parseFloat(s.income) || 0), 0);
+      const totalExpense = (summaryData || []).reduce((sum, s) => sum + (parseFloat(s.expense) || 0), 0);
+
+      // 1. Restrained Typographic Summary (Calm Vault, zero dark navy)
+      summaryContainer.innerHTML = `
+        <div class="accounts-summary-editorial">
+          <div class="accounts-stat-block">
+            <div class="accounts-stat-label">Total Balance</div>
+            <div class="accounts-stat-value tabular">${formatCurrency(totalBalance, currencyCode)}</div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">Combined balance across your accounts</div>
+          </div>
+
+          <div class="accounts-stat-block">
+            <div class="accounts-stat-label">Active Accounts</div>
+            <div class="accounts-stat-value">${accounts.length}</div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">Banks, cash, and digital wallets</div>
+          </div>
+
+          <div class="accounts-stat-block">
+            <div class="accounts-stat-label">Recorded Cash Flow</div>
+            <div style="font-family:var(--font-serif); font-size:1.4rem; font-weight:600; color:var(--text-primary); margin-top:0.15rem;" class="tabular">
+              <span style="color:var(--success);">+${formatCurrency(totalIncome, currencyCode)}</span> / 
+              <span style="color:var(--text-primary);">-${formatCurrency(totalExpense, currencyCode)}</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">Total inflows and outflows</div>
+          </div>
+        </div>
+      `;
+
+      // 2. Accounts Grid / Empty State
+      if (accounts.length === 0) {
+        gridContainer.innerHTML = `
+          <div style="padding:3.5rem 1.5rem; text-align:center; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--radius-lg);">
+            <div style="font-family:var(--font-serif); font-size:1.35rem; color:var(--text-primary); margin-bottom:0.4rem;">
+              No accounts established
+            </div>
+            <p style="font-size:0.9rem; color:var(--text-muted); max-width:380px; margin:0 auto 1.5rem auto; line-height:1.5;">
+              Create your liquid bank, cash, or wallet accounts to establish your authoritative starting balance.
+            </p>
+            <button type="button" class="btn-terracotta" id="empty-add-account-btn">
+              <span>Create first account &rarr;</span>
+            </button>
+          </div>
+        `;
+        document.getElementById('empty-add-account-btn')?.addEventListener('click', () => {
+          document.getElementById('btn-open-add-account')?.click();
+        });
+        return;
+      }
+
+      gridContainer.innerHTML = `
+        <div class="accounts-grid">
+          ${accounts.map(acc => {
+            const rawType = (acc.account_type || 'BANK').toUpperCase();
+            const typeLabels = {
+              BANK: 'Bank Account',
+              CASH: 'Cash Reserve',
+              WALLET: 'Digital Wallet',
+              OTHER: 'Other'
+            };
+            const typeLabel = typeLabels[rawType] || 'Bank Account';
+            const bal = parseFloat(acc.current_balance) || 0;
+
+            return `
+              <div class="account-card-editorial">
+                <div>
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1.15rem;">
+                    <div>
+                      <h3 style="font-family:var(--font-serif); font-size:1.35rem; font-weight:600; color:var(--text-primary); margin:0 0 0.35rem 0;">
+                        ${escapeHTML(acc.name)}
+                      </h3>
+                      <span class="account-type-pill">${typeLabel}</span>
+                    </div>
+
+                    <div style="display:flex; gap:0.25rem;">
+                      <button type="button" class="btn-edit-account" data-id="${acc.id}" title="Edit account" aria-label="Edit account">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                      </button>
+                      <button type="button" class="btn-delete-account" data-id="${acc.id}" title="Delete account" aria-label="Delete account">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style="margin-top:1.5rem;">
+                    <div style="font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:0.25rem;">Available Balance</div>
+                    <div style="font-family:var(--font-serif); font-size:2rem; font-weight:600; color:var(--text-primary);" class="tabular">
+                      ${formatCurrency(bal, currencyCode)}
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top:1.75rem; padding-top:1rem; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; color:var(--text-muted);">
+                  <span>Authoritative ledger account</span>
+                  <a href="#transactions?account_id=${acc.id}" style="color:var(--accent-terracotta); font-weight:600;">View transactions &rarr;</a>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      // Attach Card Action Listeners
+      gridContainer.querySelectorAll('.btn-edit-account').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          const acc = accounts.find(a => String(a.id) === String(id));
+          if (acc) openEditAccountModal(acc);
+        });
+      });
+
+      gridContainer.querySelectorAll('.btn-delete-account').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          const acc = accounts.find(a => String(a.id) === String(id));
+          if (acc) openDeleteAccountModal(acc);
+        });
+      });
+
+    } catch (err) {
+      console.error('Failed to load accounts view:', err);
+      summaryContainer.innerHTML = '';
+      gridContainer.innerHTML = `
+        <div style="padding:2rem; background:var(--bg-surface); border:1px solid var(--border-medium); border-radius:var(--radius-lg); text-align:center;">
+          <h3 style="font-family:var(--font-serif); font-size:1.2rem; color:var(--text-primary); margin-bottom:0.4rem;">Unable to load accounts</h3>
+          <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:1rem;">${escapeHTML(err.message || 'Error communicating with server.')}</p>
+          <button type="button" class="btn-secondary-editorial" id="acc-retry-btn">Retry</button>
+        </div>
+      `;
+      document.getElementById('acc-retry-btn')?.addEventListener('click', loadAccounts);
+    }
+  }
 }

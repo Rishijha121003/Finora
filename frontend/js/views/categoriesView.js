@@ -1,4 +1,5 @@
 import APIClient from '../api.js';
+import { openConfirmModal } from '../components/confirmModal.js';
 
 let editingCategoryId = null;
 
@@ -282,17 +283,19 @@ async function loadCategoryLists() {
 
     // Attach delete handlers for custom categories
     document.querySelectorAll('.btn-delete-cat').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (confirm('Delete this custom category? Associated transactions will be moved to Uncategorized Expense.')) {
-          try {
-            await APIClient.deleteCategory(btn.dataset.id);
+      btn.addEventListener('click', () => {
+        const catId = btn.dataset.id;
+        openConfirmModal({
+          title: 'Delete Category',
+          message: 'Delete this custom category? Associated transactions will be moved to Uncategorized Expense.',
+          confirmText: 'Delete Category',
+          confirmStyle: 'danger',
+          onConfirm: async () => {
+            await APIClient.deleteCategory(catId);
             if (window.showToast) window.showToast('Category deleted', 'info');
             await loadCategoryLists();
-          } catch (err) {
-            if (window.showToast) window.showToast(err.message || 'Failed to delete category.', 'error');
-            else alert(err.message || 'Failed to delete category.');
           }
-        }
+        });
       });
     });
 

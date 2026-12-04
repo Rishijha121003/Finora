@@ -1,30 +1,42 @@
-import urllib.request
-import urllib.parse
-import urllib.error
+import os
 import json
 import uuid
+import urllib.parse
 from decimal import Decimal
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "patch_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 def request(endpoint, method="GET", data=None, token=None):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-        
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    
-    try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read().decode("utf-8")
-            return resp.status, resp.headers, json.loads(res_body) if res_body else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read().decode("utf-8")
-        return e.code, e.headers, json.loads(res_body) if res_body else None
 
-def run_v1_2_1_patch_tests():
+    url = endpoint if endpoint == "/" or endpoint.startswith("/api/v1") else f"/api/v1{endpoint}"
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
+    try:
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, resp.headers, res_body
+
+def test_v1_2_1_patch_suite():
     print("==========================================================================")
     print(" FINORA V1.2.1 PATCH REGRESSION & SEARCH WILDCARD TEST SUITE ")
     print("==========================================================================")
@@ -130,4 +142,4 @@ def run_v1_2_1_patch_tests():
     print("==========================================================================")
 
 if __name__ == "__main__":
-    run_v1_2_1_patch_tests()
+    test_v1_2_1_patch_suite()

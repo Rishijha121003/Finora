@@ -1,5 +1,5 @@
-// Finora Production Service Worker (v2.0.0)
-const CACHE_NAME = 'finora-shell-v2.0.0';
+// Finora Production Service Worker (v3.4.1)
+const CACHE_NAME = 'finora-shell-v3.4.1';
 
 const STATIC_SHELL_ASSETS = [
   '/',
@@ -11,20 +11,18 @@ const STATIC_SHELL_ASSETS = [
   '/js/auth.js',
   '/js/currency.js',
   '/js/views/authView.js',
-  '/js/views/dashboardView.js',
+  '/js/views/overviewView.js',
+  '/js/views/planView.js',
   '/js/views/transactionsView.js',
+  '/js/views/accountsView.js',
   '/js/views/categoriesView.js',
   '/js/views/profileView.js',
   '/js/views/landingView.js',
   '/js/views/legalView.js',
-  '/js/views/pulseView.js',
-  '/js/views/accountsView.js',
-  '/js/views/budgetsView.js',
-  '/js/views/insightsView.js',
-  '/js/views/goalsView.js',
-  '/js/views/reportsView.js',
   '/js/components/transactionModal.js',
-  '/js/components/manageFavoritesModal.js',
+  '/js/components/affordabilityModal.js',
+  '/js/components/commitmentModal.js',
+  '/js/components/confirmModal.js',
   '/assets/favicon.png',
   '/assets/favicon.ico',
   '/assets/apple-touch-icon.png',
@@ -52,7 +50,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME && cacheName.startsWith('finora-shell-')) {
+          if (cacheName !== CACHE_NAME) {
             console.log('[ServiceWorker] Removing old cache store:', cacheName);
             return caches.delete(cacheName);
           }
@@ -77,23 +75,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-While-Revalidate Strategy for Static Shell Assets
+  // Network-First Strategy for Static Shell Assets with Offline Cache Fallback
   event.respondWith(
-    caches.match(req).then((cachedResponse) => {
-      const fetchPromise = fetch(req).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(req, responseToCache);
-          });
-        }
-        return networkResponse;
-      }).catch(() => {
-        // Fallback to cache if network fails
-        return cachedResponse;
-      });
-
-      return cachedResponse || fetchPromise;
+    fetch(req).then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        const responseToCache = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => {
+          cache.put(req, responseToCache);
+        });
+      }
+      return networkResponse;
+    }).catch(() => {
+      // Fallback to cache if network is offline or fails
+      return caches.match(req);
     })
   );
 });

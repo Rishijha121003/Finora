@@ -1,0 +1,147 @@
+Finora 3.0 — Business Rules
+Version: 1.0 | Status: Draft for design validation
+Purpose: Define the financial behavior and rules that the UI, database, API, and tests must follow.
+1. Core Financial Rules
+Actual transactions represent money that has actually moved.
+Scheduled commitments represent expected future money movement and must never silently become actual transactions.
+Income increases financial position.
+Expenses decrease financial position.
+Transfers move money between accounts but do not change combined financial position.
+All monetary calculations must use exact decimal monetary representation.
+A user's financial data must be isolated from every other user.
+2. Transaction Rules
+2.1 Transaction Types
+INCOME
+EXPENSE
+TRANSFER
+2.2 Amount
+Transaction amount must be greater than zero.
+The direction/type determines whether the amount increases or decreases the relevant account.
+The system must not represent financial meaning through negative user-entered amounts.
+2.3 Dates
+A transaction has an explicit transaction date. Historical transactions remain historical and are not changed by future projections.
+3. Account Rules
+An account belongs to exactly one user.
+Account balance is derived from its ledger activity rather than maintained as an independent source of truth.
+Account types are limited to Cash and Bank for 3.0.
+Combined financial position is the sum of the user's account balances.
+Per-account forecasting is not part of 3.0.
+4. Transfer Rules
+A transfer requires a source account and destination account.
+Source and destination accounts must belong to the same user.
+The transfer amount is positive.
+The source account decreases by the transfer amount.
+The destination account increases by the transfer amount.
+A transfer must not contribute to income totals or expense totals.
+The two ledger sides must remain linked by a transfer reference.
+5. Scheduled Commitment Rules
+5.1 Purpose
+A Scheduled Commitment describes a known future financial event. It is planning data, not ledger data.
+5.2 Supported Uses
+Expected income such as salary.
+Expected expenses such as rent or subscriptions.
+Planned payments.
+Planned savings contributions or goal-related commitments.
+5.3 Execution
+Scheduled commitments are never automatically converted into transactions.
+There is no background scheduler or worker in 3.0.
+The next occurrence is computed when projection data is requested.
+A missed due date is not an execution failure because nothing is automatically executed.
+The user can edit, delete, or otherwise resolve an expected commitment without generated ledger history.
+6. Forecast Rules
+6.1 Horizon
+The forecast covers the next 30 days.
+6.2 Projection
+Projected Balance at date X = Current Combined Balance + known income due on or before X − known expenses due on or before X.
+6.3 Event-Based Calculation
+Projection points are created for meaningful financial events.
+The system should not manufacture daily balance changes when no event occurs.
+Multiple events on the same date are resolved into the balance for that date.
+6.4 Transfers
+Transfers between the user's own accounts have zero effect on the combined forecast. They may affect individual account balances, but individual-account forecasting is deferred.
+6.5 Unknown Spending
+The forecast must not invent future discretionary expenses from historical spending. Only explicitly known future commitments are projected.
+7. Safety Buffer — Open Rule
+The exact definition of the safety buffer is not finalized in PRD v1.0. It must be defined before implementing Runway Awareness, Buffer-Safe Spending Capacity, and the affordability classification.
+The definition must be deterministic, explainable, and consistent across all three capabilities.
+8. Runway Awareness Rules
+Runway is derived from the forecast; it is not a separate financial calculation system.
+The result should identify the relevant future date and, where useful, the commitment causing the pressure.
+The wording must avoid implying certainty beyond the user's declared future information.
+The system should distinguish between a projected shortfall and a merely lower balance.
+9. Buffer-Safe Spending Capacity Rules
+Safe spending capacity is derived from the forward projection, not from the old monthly-budget divided by days-remaining formula.
+It must account for known expenses before the next expected income.
+It must account for the defined safety buffer.
+It must use the combined financial position in 3.0.
+If there is insufficient information to calculate a meaningful value, the UI should say so rather than inventing a number.
+10. Can I Afford This? Rules
+The user provides at least an amount and date.
+The hypothetical expense is not persisted by the affordability check.
+The existing projection is calculated without the hypothetical event.
+A second projection is calculated with the hypothetical event.
+The system compares the relevant projected outcomes.
+The result should show a concrete consequence such as the change in lowest projected balance and its date.
+If the user decides to record the expense, it becomes an actual transaction through the normal transaction flow.
+The affordability check must not mutate the real ledger.
+11. Budget Rules — Design Pending
+The exact 3.0 budget model is intentionally unresolved. The final model must define period boundaries, uniqueness, category association, and treatment of historical periods before database implementation.
+Until finalized, no implementation should assume a particular month-scoping design.
+12. Goal Rules — Design Checkpoint
+A goal is a target-oriented future financial commitment.
+Minimum information is target amount, target date, and planned contribution.
+Goal progress should be evaluated against the forward projection rather than as an isolated progress system.
+If the shared ScheduledCommitment representation creates widespread conditional logic, goals must be separated into a clearer domain model.
+13. Overview Rules
+Overview must remain limited to four primary information groups.
+Current position is shown first.
+Upcoming commitments are shown next.
+Projected low point is shown as the primary forward-looking result.
+Budget status is compact.
+No standalone Pulse, Insights, Reports, Goals, or Daily Safe Spend surfaces.
+14. Data Integrity Rules
+All records must be associated with the correct user.
+Cross-user access must be rejected.
+A transfer cannot connect accounts belonging to different users.
+Deleting or modifying data must not leave invalid financial relationships.
+Legacy nullable account_id behavior must be resolved through migration rather than preserved as a permanent exception.
+15. Calculation Consistency
+Balance and forecast calculations must have a single authoritative service/domain path wherever practical. Different screens must not independently reimplement financial balance logic.
+Overview and Accounts must agree on current combined balance.
+Forecast must start from the same authoritative current balance.
+Affordability checks must reuse the same projection rules as the normal forecast.
+Tests must cover the same calculation rules through the relevant service boundaries.
+16. Explicitly Forbidden Behavior
+Automatically creating transactions from commitments.
+Using floating-point arithmetic for monetary values.
+Counting transfers as income or expense.
+Guessing discretionary future spending.
+Using AI or statistical prediction for the 30-day forecast.
+Persisting hypothetical affordability-check events without explicit user confirmation.
+Creating a financial-health score from arbitrary weights.
+Adding background scheduling infrastructure to solve a problem that the commitment model does not require.
+17. Edge Cases To Define During Design
+Multiple commitments occurring on the same date.
+A commitment whose due date has passed but no actual transaction exists.
+A commitment edited shortly before its next occurrence.
+A commitment deleted after being used by a previous forecast.
+A hypothetical expense on the same date as another commitment.
+Multiple accounts with zero balances.
+No scheduled income in the 30-day window.
+No scheduled commitments at all.
+Projected balance becoming negative.
+Projected balance approaching the safety buffer.
+Insufficient information to determine a next expected income.
+18. Business-Rule Acceptance Criteria
+A transfer changes source and destination balances but not combined financial position.
+A scheduled commitment changes the forecast but not the actual ledger.
+A hypothetical expense changes only the temporary projection.
+The same input produces the same forecast result.
+Historical discretionary spending does not create invented future events.
+All major forward-looking outputs can be traced back to explicit financial inputs.
+19. Decisions Still Required Before DB/API
+Exact budget period model.
+Exact safety-buffer definition.
+Exact cadence representation for scheduled commitments.
+Exact rule for determining the next expected income when multiple income commitments exist.
+Whether goal data can remain inside ScheduledCommitment without creating domain leakage.

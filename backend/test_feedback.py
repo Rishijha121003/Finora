@@ -1,28 +1,40 @@
-import urllib.request
-import urllib.error
+import os
 import json
 import uuid
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "feedback_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 def api_request(endpoint, method="GET", data=None, token=None):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-        
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    
-    try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read().decode("utf-8")
-            return resp.status, json.loads(res_body) if res_body else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read().decode("utf-8")
-        return e.code, json.loads(res_body) if res_body else None
 
-def run_feedback_tests():
+    url = f"/api/v1{endpoint}" if not endpoint.startswith("/api/v1") else endpoint
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
+    try:
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, res_body
+
+def test_feedback_system():
     print("=" * 60)
     print(" FINORA V1.1.0 USER FEEDBACK SYSTEM TEST SUITE ")
     print("=" * 60)
@@ -140,4 +152,4 @@ def run_feedback_tests():
     print("=" * 60)
 
 if __name__ == "__main__":
-    run_feedback_tests()
+    test_feedback_system()

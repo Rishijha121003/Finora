@@ -1,7 +1,11 @@
 // Finora REST API Client
 
-const API_BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'|| window.location.hostname === '0.0.0.0')
-  ? 'http://localhost:8000/api/v1'
+const hostname = window.location.hostname;
+const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+
+// Match current local hostname when possible, or 127.0.0.1 for 0.0.0.0
+let API_BASE_URL = isLocal
+  ? `${window.location.protocol}//${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:8000/api/v1`
   : 'https://finora-9nid.onrender.com/api/v1';
 
 class APIClient {
@@ -33,8 +37,8 @@ class APIClient {
       headers
     };
 
-    try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+    const tryFetch = async (baseUrl) => {
+      const response = await fetch(`${baseUrl}${endpoint}`, config);
 
       if (response.status === 401 && !endpoint.includes('/auth/login')) {
         this.setAuthToken(null);
@@ -55,7 +59,24 @@ class APIClient {
       }
 
       return data;
+    };
+
+    try {
+      return await tryFetch(API_BASE_URL);
     } catch (err) {
+      // If local request failed (e.g. IPv6 localhost vs 127.0.0.1 mismatch), retry with alternate local address
+      if (isLocal && (err.name === 'TypeError' || String(err.message || '').includes('fetch'))) {
+        const altBase = API_BASE_URL.includes('127.0.0.1')
+          ? `${window.location.protocol}//localhost:8000/api/v1`
+          : `${window.location.protocol}//127.0.0.1:8000/api/v1`;
+        try {
+          const res = await tryFetch(altBase);
+          API_BASE_URL = altBase;
+          return res;
+        } catch (_) {
+          // fall through
+        }
+      }
       console.error(`API Error [${endpoint}]:`, err.message);
       throw err;
     }
@@ -172,18 +193,47 @@ class APIClient {
   }
 
 
-  // Dashboard Summary Endpoint
-  static async getDashboardSummary(timeframe = 'month', startDate = null, endDate = null) {
-    const params = new URLSearchParams({ timeframe });
-    if (startDate) params.append('start_date', startDate);
-    if (endDate) params.append('end_date', endDate);
-    return this.request(`/dashboard/summary?${params.toString()}`);
+  // Overview (Finora 3.0)
+  static async getOverview() {
+    return this.request('/overview');
   }
 
-  static async getDailySafeSpend() {
-    return this.request('/dashboard/daily-safe-spend');
+  // Forecast & Decision Engine (Finora 3.0)
+  static async getForecast() {
+    return this.request('/forecast');
   }
 
+  static async checkAffordability(affordabilityData) {
+    return this.request('/forecast/affordability-check', {
+      method: 'POST',
+      body: JSON.stringify(affordabilityData)
+    });
+  }
+
+  // Scheduled Commitments (Finora 3.0)
+  static async getCommitments(activeOnly = false) {
+    return this.request(`/commitments?active_only=${activeOnly}`);
+  }
+
+  static async createCommitment(commitmentData) {
+    return this.request('/commitments', {
+      method: 'POST',
+      body: JSON.stringify(commitmentData)
+    });
+  }
+
+  static async updateCommitment(id, commitmentData) {
+    return this.request(`/commitments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(commitmentData)
+    });
+  }
+
+  static async deleteCommitment(id) {
+    return this.request(`/commitments/${id}`, {
+      method: 'DELETE'
+    });
+  }
 
   // Feedback Endpoint
   static async submitFeedback(feedbackData) {
@@ -193,13 +243,15 @@ class APIClient {
     });
   }
 
-  // Budget Endpoints (v1.3.0)
-  static async getBudgets() {
-    return this.request('/budgets');
+  // Budget Endpoints (Finora 3.0 month-scoped)
+  static async getBudgets(month = null) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return this.request(`/budgets${query}`);
   }
 
-  static async getBudgetSummary() {
-    return this.request('/budgets/summary');
+  static async getBudgetSummary(month = null) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return this.request(`/budgets/summary${query}`);
   }
 
   static async createOrUpdateBudget(budgetData) {
@@ -215,44 +267,18 @@ class APIClient {
     });
   }
 
-  // Favorites Shortcuts (v1.4.0)
-  static async getFavorites() {
-    return this.request('/favorites');
+  // Accounts
+  static async getAccounts() {
+    return this.request('/accounts');
   }
 
-  static async createFavorite(favoriteData) {
-    return this.request('/favorites', {
-      method: 'POST',
-      body: JSON.stringify(favoriteData)
-    });
+  static async getAccountSummary() {
+    return this.request('/accounts/summary');
   }
 
-  static async updateFavorite(id, favoriteData) {
-    return this.request(`/favorites/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(favoriteData)
-    });
+  static async getAccountTransfers(id) {
+    return this.request(`/accounts/${id}/transfers`);
   }
-
-  static async deleteFavorite(id) {
-    return this.request(`/favorites/${id}`, {
-      method: 'DELETE'
-    });
-  }
-
-
- // Accounts (v2.0.0)
-static async getAccounts() {
-  return this.request('/accounts');
-}
-
-static async getAccountSummary() {
-  return this.request('/accounts/summary');
-}
-
-static async getPulse() {
-  return this.request('/pulse');
-}
 
 static async createAccount(accountData) {
   return this.request('/accounts', {
@@ -334,35 +360,6 @@ static async createAccount(accountData) {
 
   static async exportTransactionsCsv(params = {}) {
     return this.exportTransactionsCSV(params.range_type || 'all', params.start_date, params.end_date);
-  }
-
-  // Goals API (v2.0.0)
-  static async getGoals() {
-    return this.request('/goals');
-  }
-
-  static async getGoalsSummary() {
-    return this.request('/goals/summary');
-  }
-
-  static async createGoal(goalData) {
-    return this.request('/goals', {
-      method: 'POST',
-      body: JSON.stringify(goalData)
-    });
-  }
-
-  static async updateGoal(id, goalData) {
-    return this.request(`/goals/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(goalData)
-    });
-  }
-
-  static async deleteGoal(id) {
-    return this.request(`/goals/${id}`, {
-      method: 'DELETE'
-    });
   }
 }
 

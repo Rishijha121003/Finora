@@ -1,28 +1,39 @@
-import urllib.request
-import urllib.parse
-import urllib.error
+import os
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, date
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "budget_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 def request(endpoint, method="GET", data=None, token=None):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-        
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    
+
+    url = f"/api/v1{endpoint}" if not endpoint.startswith("/api/v1") else endpoint
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
     try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read().decode("utf-8")
-            return resp.status, resp.headers, json.loads(res_body) if res_body else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read().decode("utf-8")
-        return e.code, e.headers, json.loads(res_body) if res_body else None
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, resp.headers, res_body
 
 def test_budgets_system():
     print("==========================================================================")
@@ -75,7 +86,7 @@ def test_budgets_system():
         "amount": 8500.00,
         "type": "EXPENSE",
         "category_id": cat_id,
-        "transaction_date": datetime.utcnow().strftime("%Y-%m-%d"),
+        "transaction_date": date.today().isoformat(),
         "payment_method": "UPI",
         "note": "Budget test expense"
     }, token=token)
@@ -96,7 +107,7 @@ def test_budgets_system():
         "amount": 2500.00,
         "type": "EXPENSE",
         "category_id": cat_id,
-        "transaction_date": datetime.utcnow().strftime("%Y-%m-%d"),
+        "transaction_date": date.today().isoformat(),
         "payment_method": "CARD",
         "note": "Exceeding budget expense"
     }, token=token)

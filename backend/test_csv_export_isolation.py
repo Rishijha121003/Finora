@@ -17,36 +17,45 @@ Requires the backend running locally (uvicorn) before executing:
 Run with:
     python3 test_csv_export_isolation.py
 """
-import urllib.request
-import urllib.error
+import os
 import json
 import uuid
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "csv_export_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 
 def request(endpoint, method="GET", data=None, token=None, raw=False):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    url = endpoint if endpoint == "/" or endpoint.startswith("/api/v1") else f"/api/v1{endpoint}"
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
+    if raw:
+        return resp.status_code, resp.text
 
     try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read()
-            if raw:
-                return resp.status, res_body.decode("utf-8")
-            text = res_body.decode("utf-8")
-            return resp.status, json.loads(text) if text else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read()
-        if raw:
-            return e.code, res_body.decode("utf-8")
-        text = res_body.decode("utf-8")
-        return e.code, json.loads(text) if text else None
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, res_body
 
 
 def register_user_with_data(label, unique_note):
@@ -91,7 +100,7 @@ def register_user_with_data(label, unique_note):
     return token
 
 
-def run_test():
+def test_csv_export_isolation():
     print("==================================================")
     print(" FINORA CSV EXPORT — CROSS-USER ISOLATION TEST ")
     print("==================================================\n")
@@ -126,4 +135,4 @@ def run_test():
 
 
 if __name__ == "__main__":
-    run_test()
+    test_csv_export_isolation()

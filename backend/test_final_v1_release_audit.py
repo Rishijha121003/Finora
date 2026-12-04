@@ -1,32 +1,44 @@
-import urllib.request
-import urllib.error
+import os
 import json
 import uuid
 import datetime
 from decimal import Decimal
 
-BASE_URL = "http://localhost:8000/api/v1"
+os.environ["JWT_SECRET"] = "audit_test_secret_key_12345"
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
 
 def request(endpoint, method="GET", data=None, token=None, headers_extra=None):
-    url = f"{BASE_URL}{endpoint}"
-    headers = {"Content-Type": "application/json"}
+    headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if headers_extra:
         headers.update(headers_extra)
-        
-    body = json.dumps(data).encode("utf-8") if data else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    
-    try:
-        with urllib.request.urlopen(req) as resp:
-            res_body = resp.read().decode("utf-8")
-            return resp.status, resp.headers, json.loads(res_body) if res_body else None
-    except urllib.error.HTTPError as e:
-        res_body = e.read().decode("utf-8")
-        return e.code, e.headers, json.loads(res_body) if res_body else None
 
-def run_final_audit():
+    url = endpoint if endpoint == "/" or endpoint.startswith("/api/v1") else f"/api/v1{endpoint}"
+    method = method.upper()
+
+    if method == "GET":
+        resp = client.get(url, headers=headers)
+    elif method == "POST":
+        resp = client.post(url, json=data, headers=headers)
+    elif method == "PUT":
+        resp = client.put(url, json=data, headers=headers)
+    elif method == "DELETE":
+        resp = client.delete(url, headers=headers)
+    else:
+        raise ValueError(f"Unsupported method: {method}")
+
+    try:
+        res_body = resp.json()
+    except Exception:
+        res_body = resp.text
+
+    return resp.status_code, resp.headers, res_body
+
+def test_final_v1_release_audit():
     test_results = {}
     print("==========================================================================")
     print(" FINORA V1.0.0 COMPREHENSIVE FINAL RELEASE REGRESSION & AUDIT SUITE ")
@@ -129,26 +141,23 @@ def run_final_audit():
     else:
         test_results["5_Transactions_Decimal_Precision"] = "FAIL"
 
-    # TEST 6: Dashboard Net Balance & Timeframe Invariant Verification
-    print("\n6. Testing Dashboard Net Balance (Lifetime Balance Invariant)...")
-    status_d, _, dash_month = request("/dashboard/summary?timeframe=month", token=token_user1)
-    status_d_today, _, dash_today = request("/dashboard/summary?timeframe=today", token=token_user1)
+    # TEST 6: Account Summary & Combined Balance Verification
+    print("\n6. Testing Account Summary & Combined Balance Verification...")
+    status_s, _, summaries = request("/accounts/summary", token=token_user1)
+    status_o, _, overview_data = request("/overview", token=token_user1)
     
-    summary_month = dash_month["summary"]
-    summary_today = dash_today["summary"]
-
-    tot_inc = Decimal(str(summary_month["total_income"]))
-    tot_exp = Decimal(str(summary_month["total_expense"]))
-    net_bal = Decimal(str(summary_month["current_balance"]))
-    net_bal_today = Decimal(str(summary_today["current_balance"]))
+    tot_inc = sum(Decimal(str(s["income"])) for s in summaries)
+    tot_exp = sum(Decimal(str(s["expense"])) for s in summaries)
+    net_bal = sum(Decimal(str(s["current_balance"])) for s in summaries)
+    combined_bal = Decimal(str(overview_data["current_position"]["combined_balance"]))
 
     print(f"   Total Income: {tot_inc} | Total Expense: {tot_exp} | Net Balance: {net_bal}")
     expected_balance = Decimal("150000.50") - Decimal("50250.25") # 99750.25
 
-    if (net_bal == expected_balance and net_bal_today == expected_balance and 
+    if (net_bal == expected_balance and combined_bal == expected_balance and 
         net_bal == (tot_inc - tot_exp)):
         test_results["6_Dashboard_Net_Balance_Invariant"] = "PASS"
-        print("   [PASS] Net Balance = Total Income - Total Expenses (99750.25 INR) and invariant across timeframes!")
+        print("   [PASS] Net Balance = Total Income - Total Expenses (99750.25 INR) and matches overview combined balance!")
     else:
         test_results["6_Dashboard_Net_Balance_Invariant"] = "FAIL"
 
@@ -172,15 +181,15 @@ def run_final_audit():
         test_results["7_Search_And_Filters"] = "FAIL"
         print(f"   [FAIL] Search total: {res_search['pagination']['total']}, UPI total: {res_upi['pagination']['total']}")
 
-    # TEST 8: Edit Transaction & Dashboard Recalculation
-    print("\n8. Testing Edit Transaction & Dashboard Recalculation...")
+    # TEST 8: Edit Transaction & Balance Recalculation
+    print("\n8. Testing Edit Transaction & Balance Recalculation...")
     # Update tx4 amount from 5000.00 to 7000.00
     status_edit, _, edited_tx = request(f"/transactions/{tx4['id']}", method="PUT", token=token_user1, data={
         "amount": 7000.00
     })
-    _, _, dash_after_edit = request("/dashboard/summary?timeframe=month", token=token_user1)
-    new_balance = Decimal(str(dash_after_edit["summary"]["current_balance"]))
-    new_expense = Decimal(str(dash_after_edit["summary"]["total_expense"]))
+    _, _, summaries_after_edit = request("/accounts/summary", token=token_user1)
+    new_balance = sum(Decimal(str(s["current_balance"])) for s in summaries_after_edit)
+    new_expense = sum(Decimal(str(s["expense"])) for s in summaries_after_edit)
     
     # Expected expense = 50250.25 + 2000.00 = 52250.25; new balance = 150000.50 - 52250.25 = 97750.25
     if status_edit == 200 and new_expense == Decimal("52250.25") and new_balance == Decimal("97750.25"):
@@ -189,12 +198,12 @@ def run_final_audit():
     else:
         test_results["8_Edit_Transaction_Dashboard_Update"] = "FAIL"
 
-    # TEST 9: Delete Transaction & Dashboard Recalculation
-    print("\n9. Testing Delete Transaction & Dashboard Recalculation...")
+    # TEST 9: Delete Transaction & Balance Recalculation
+    print("\n9. Testing Delete Transaction & Balance Recalculation...")
     status_del, _, _ = request(f"/transactions/{tx3['id']}", method="DELETE", token=token_user1)
-    _, _, dash_after_del = request("/dashboard/summary?timeframe=month", token=token_user1)
-    new_balance_del = Decimal(str(dash_after_del["summary"]["current_balance"]))
-    new_expense_del = Decimal(str(dash_after_del["summary"]["total_expense"]))
+    _, _, summaries_after_del = request("/accounts/summary", token=token_user1)
+    new_balance_del = sum(Decimal(str(s["current_balance"])) for s in summaries_after_del)
+    new_expense_del = sum(Decimal(str(s["expense"])) for s in summaries_after_del)
     
     # Removed 10250.00 expense. New expense = 52250.25 - 10250.00 = 42000.25; New balance = 150000.50 - 42000.25 = 108000.25
     if status_del == 200 and new_expense_del == Decimal("42000.25") and new_balance_del == Decimal("108000.25"):
@@ -245,8 +254,8 @@ def run_final_audit():
         "email": email_fresh, "password": "SecurePassword123!"
     })
     re_token = login_re_data["access_token"]
-    _, _, dash_persisted = request("/dashboard/summary?timeframe=month", token=re_token)
-    persisted_bal = Decimal(str(dash_persisted["summary"]["current_balance"]))
+    _, _, summaries_persisted = request("/accounts/summary", token=re_token)
+    persisted_bal = sum(Decimal(str(s["current_balance"])) for s in summaries_persisted)
     
     if status_re_login == 200 and persisted_bal == Decimal("108000.25"):
         test_results["12_PostgreSQL_Data_Persistence"] = "PASS"
@@ -269,6 +278,7 @@ def run_final_audit():
     else:
         print(" OVERALL VERDICT: NOT READY (SOME TESTS FAILED) ❌ ")
     print("==========================================================================")
+    assert all_passed, f"Some tests failed: {test_results}"
 
 if __name__ == "__main__":
-    run_final_audit()
+    test_final_v1_release_audit()
