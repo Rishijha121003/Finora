@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from typing import Optional
 from datetime import date
+from decimal import Decimal
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 from math import ceil
@@ -317,23 +318,42 @@ def create_transaction(
             ),
         )
 
-    # V2: account must belong to current user
-    get_owned_active_account(
-        tx_in.account_id,
-        db,
-        current_user.id,
-    )
+    # V2 & V3: resolve account ownership
+    account = None
+    if tx_in.account_id:
+        account = get_owned_active_account(
+            tx_in.account_id,
+            db,
+            current_user.id,
+        )
+    else:
+        account = db.query(Account).filter(
+            Account.user_id == current_user.id,
+            Account.is_archived == False,
+        ).first()
+        if not account:
+            account = Account(
+                user_id=current_user.id,
+                name="Cash Account",
+                account_type="CASH",
+                opening_balance=Decimal("0.00"),
+                is_archived=False,
+            )
+            db.add(account)
+            db.commit()
+            db.refresh(account)
 
     transaction = Transaction(
         id=str(uuid.uuid4()),
         user_id=current_user.id,
         category_id=tx_in.category_id,
-        account_id=tx_in.account_id,
+        account_id=account.id,
         type=tx_in.type.upper(),
         amount=tx_in.amount,
         transaction_date=tx_in.transaction_date,
         payment_method=tx_in.payment_method.upper(),
         note=tx_in.note.strip() if tx_in.note else None,
+        transfer_reference=tx_in.transfer_reference,
     )
 
     db.add(transaction)
@@ -345,6 +365,7 @@ def create_transaction(
         user_id=transaction.user_id,
         category_id=transaction.category_id,
         account_id=transaction.account_id,
+        account_name=account.name,
         category_name=category.name,
         category_icon=category.icon,
         category_color=category.color,
@@ -353,10 +374,12 @@ def create_transaction(
         transaction_date=transaction.transaction_date,
         payment_method=transaction.payment_method,
         note=transaction.note,
+        transfer_reference=transaction.transfer_reference,
         created_at=transaction.created_at,
     )
 
 
+@router.patch("/{tx_id}", response_model=TransactionResponse)
 @router.put("/{tx_id}", response_model=TransactionResponse)
 def update_transaction(
     tx_id: str,

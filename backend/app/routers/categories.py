@@ -57,7 +57,7 @@ def update_category(
         raise HTTPException(status_code=403, detail="System default categories cannot be modified.")
         
     if category.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Unauthorized to modify this category.")
+        raise HTTPException(status_code=404, detail="Category not found.")
         
     if category_in.name is not None:
         category.name = category_in.name.strip()
@@ -84,7 +84,7 @@ def delete_category(
         raise HTTPException(status_code=403, detail="System default categories cannot be deleted.")
         
     if category.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Unauthorized to delete this category.")
+        raise HTTPException(status_code=404, detail="Category not found.")
         
     # Reassign transactions to fallback Uncategorized category if needed
     tx_count = db.query(Transaction).filter(Transaction.category_id == category_id).count()

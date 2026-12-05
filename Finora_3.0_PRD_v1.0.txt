@@ -1,0 +1,187 @@
+Finora 3.0 — Product Requirements Document (PRD)
+Version: 1.0 | Status: Draft for implementation
+Primary goal: Build a minimal personal-finance product that helps users make safer spending decisions before money moves.
+1. Product Overview
+1.1 Product Vision
+Finora 3.0 is a personal finance application focused on forward-looking financial decision making. It should not primarily answer “What happened to my money?” but “What happens to my money if I do this?”
+1.2 Product Promise
+Finora helps users make safer spending decisions before money moves by projecting the near-term consequences of their known financial commitments.
+1.3 Core User Question
+Can I afford this without putting my upcoming financial obligations at risk?
+1.4 Product Identity
+Finora 3.0 should feel like a decision tool, not another collection of expense charts, budget cards, reports, and scores.
+2. Problem Statement
+Traditional personal-finance applications are good at recording and summarizing historical activity, but often leave users to interpret future consequences themselves. Finora addresses that decision gap by combining the user's actual financial position with known upcoming commitments and allowing a proposed expense to be tested before it is recorded.
+3. Target User
+People who manage their own money manually.
+People with one or more cash/bank accounts.
+People with known income and recurring financial commitments.
+People who want better control over discretionary spending.
+People who prefer a simple financial-management product.
+4. Product Principles
+Minimalism: every feature must justify its existence.
+Decision over decoration: outputs matter only when they help a decision.
+Forward over retrospective: historical data is the foundation, but planning gets priority.
+Deterministic over guessing: projections use information explicitly provided by the user.
+Actual vs expected must remain separate.
+Explainability: important results must have understandable reasons.
+5. Product Scope
+5.1 Core Capabilities
+Runway Awareness
+Shows how long the user's current financial position can remain reasonably safe given known upcoming commitments.
+Can I Afford This?
+Lets the user enter a hypothetical expense and see how it changes the near-term projection. The hypothetical event is not persisted unless explicitly recorded.
+Buffer-Safe Spending Capacity
+Shows how much the user can reasonably spend before the next expected income while accounting for known obligations.
+5.2 Supporting Capabilities
+Commitment-Aware Budgets
+Budgets remain simple but are connected to the forward projection so users can see when known commitments reduce available room.
+Realistic Goal Check
+A savings goal is treated as a targeted financial commitment and checked against projected financial position. This is intentionally secondary.
+6. Core Domain
+6.1 Transactions
+Transactions are the actual financial ledger: Income, Expense, and Transfer. Transfers represent account-to-account movement and are not counted as income or expense.
+6.2 Accounts
+Multiple accounts remain supported. Minimum concept: ID, name, type, and balance derived from transactions. Account types are limited to Cash and Bank.
+No credit-card systems, loans, investments, bank synchronization, or account aggregation.
+6.3 Categories
+Categories support transaction organization and budgeting. Category management remains intentionally simple.
+6.4 Budgets
+Budgets answer how much the user can spend within a category and period. The exact replacement for the current month-scoped model is an open design decision before implementation.
+6.5 Scheduled Commitments
+Finora 3.0 uses a lightweight Scheduled Commitment model instead of a recurring transaction execution engine. A commitment represents expected future money movement such as salary, rent, subscription, planned payment, or planned savings contribution.
+There is no background scheduler, worker, cron dependency, automatic ledger mutation, or transaction-generation idempotency system. Actual transactions remain separate from expected commitments.
+7. Forward Financial Projection
+7.1 Purpose
+The projection engine converts current financial position plus known future commitments into a bounded near-term projection.
+7.2 Horizon
+30 days.
+7.3 Projection Type
+Event-based. The projection changes when a known financial event occurs rather than manufacturing daily balance points.
+7.4 Inputs
+Current account balances
+Scheduled commitments
+Commitment amount, direction, and occurrence date
+Relevant active budget information
+Goal target/date where applicable
+7.5 Basic Projection
+Projected Balance at Date X = Current Balance + Known Income Due Before X − Known Expenses Due Before X.
+Transfers preserve combined financial position and are not treated as income or expense.
+7.6 Outputs
+Projected balances at commitment events
+Lowest projected balance in the 30-day window
+Date of the lowest projected balance
+Runway interpretation
+Upcoming commitments
+Budget/goal warnings where applicable
+8. “Can I Afford This?” Check
+8.1 Purpose
+This is the primary differentiating interaction. The user tests a proposed expense before recording it.
+8.2 Input
+Amount
+Date
+Optional category when needed for budget evaluation
+8.3 Processing
+Finora temporarily adds the hypothetical event to the projection calculation, without persisting it.
+8.4 Output
+The result focuses on concrete consequences, such as how the hypothetical expense changes the lowest projected balance.
+8.5 Persistence Rule
+A hypothetical expense is ephemeral. It becomes a real transaction only when the user explicitly records it.
+9. Runway Awareness
+Runway is a presentation of the projection, not a separate forecasting engine. It answers how long the user's current position can remain safe before reaching a defined financial safety boundary. The exact safety-buffer definition is an open business-rule decision.
+10. Buffer-Safe Spending Capacity
+Answers how much the user can spend before the next expected income without putting known commitments at risk. It accounts for current position, upcoming known expenses, next expected income, and the defined safety buffer.
+It does not use the old budget-remaining-divided-by-days calculation.
+11. Commitment-Aware Budgets
+Budgets remain simple. The forward projection can expose when known commitments make a budget harder to satisfy. Exact interaction is defined after the replacement budget model is finalized.
+12. Goal Handling
+Goals do not receive a standalone Goals module. A goal is represented as a targeted financial commitment with target amount, target date, and planned contribution.
+If sharing the ScheduledCommitment model creates excessive conditional logic, the concept may be split during implementation.
+13. Overview
+The Overview is not a dashboard containing every metric. It answers four questions:
+Where do I stand?
+What's coming next?
+How low could my balance go?
+How is my budget position?
+The four elements are: Current Position, Upcoming Commitments, Projected Low Point, and Budget Status.
+14. Navigation
+Recommended top-level navigation:
+Overview | Transactions | Accounts | Plan | Profile
+Plan contains Budgets and Forecast. Forecast is not a separate top-level destination.
+15. CSV Export
+CSV export remains a small utility for extracting transaction data. It is not a differentiator and should receive no unnecessary expansion.
+16. PWA
+The existing PWA capability remains frozen for 3.0. No major offline architecture or additional PWA investment is planned.
+17. Removed From Finora 2.0
+Standalone Financial Pulse score
+Standalone Insights screen
+Standalone Reports screen
+Old Dashboard concept
+Daily Safe Spend
+Standalone Goals module
+Standalone Transfers module
+Separate Favorites system
+Unnecessary custom-category flow
+18. Explicitly Not Building
+AI financial assistant or AI-generated financial advice
+Bank-account aggregation or open-banking synchronization
+Investment/portfolio management
+Tax estimation or filing
+Push notifications/reminders
+Financial health score
+Net-worth system
+Credit-score tracking
+Credit-card/loan management
+Social features or gamification
+Automatic recurring transaction generation
+Background scheduler
+Queue-based architecture
+Microservices
+Statistical discretionary-spending prediction
+Multi-scenario simulation
+19. Non-Functional Requirements
+Use exact monetary representation; do not use floating-point arithmetic for financial amounts.
+Enforce strict user-level data isolation and authorization.
+Keep important calculated outputs explainable.
+Prefer one application, one database, synchronous request/response processing, simple domain services, and deterministic calculations.
+No distributed infrastructure is required.
+20. Success Criteria
+A new user should be able to create an account, add financial accounts, record transactions, add known future commitments, view the near-term projection, test a hypothetical expense, understand its consequence, and make a better spending decision.
+One-sentence product definition: “Finora lets you test a spending decision against what you already know is coming financially.”
+21. Open Design Decisions Before Implementation
+Budget model: define the minimal replacement for the current month-scoped model.
+Goal representation: verify whether goals can cleanly share ScheduledCommitment.
+Safety buffer: define exactly what “safe” means for runway, safe spending, and afford-this results.
+Forecast account scope: combined forecast only in 3.0; per-account breakdown deferred.
+Forecast API boundary: one coherent forecast experience may use multiple internal calculations.
+22. Feature Priority
+P0 — Product Core
+Transactions
+Accounts
+Scheduled Commitments
+30-day Forecast
+Runway Awareness
+Can I Afford This?
+Buffer-Safe Spending Capacity
+P1 — Supporting
+Budgets
+Commitment-aware budget feedback
+Goal feasibility check
+Overview
+CSV export
+P2 — Frozen / Supporting
+PWA
+Profile
+Landing
+About
+Feedback
+Privacy
+Terms
+23. Future / 3.1
+Multi-hypothetical comparison
+Longer forecast horizon
+Per-account forecast
+Separate Goal entity if the shared model proves problematic
+24. Final Product Definition
+Finora 3.0 is a lightweight financial decision tool that uses a user's current position and known upcoming commitments to show the near-term consequences of spending decisions before the money moves.
+Few capabilities. One coherent engine. Concrete financial consequences. Better decisions before money moves.

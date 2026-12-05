@@ -1,18 +1,14 @@
 import { authManager } from './auth.js';
 import { renderAuthView } from './views/authView.js';
-import { renderDashboardView } from './views/dashboardView.js?v=2.0.0';
-import { renderTransactionsView } from './views/transactionsView.js?v=2.0.0';
-import { renderCategoriesView } from './views/categoriesView.js?v=2.0.0';
-import { renderProfileView } from './views/profileView.js?v=2.0.0';
+import { renderOverviewView } from './views/overviewView.js';
+import { renderTransactionsView } from './views/transactionsView.js';
+import { renderAccountsView } from './views/accountsView.js';
+import { renderPlanView } from './views/planView.js';
+import { renderProfileView } from './views/profileView.js';
+import { renderCategoriesView } from './views/categoriesView.js';
 import { renderLandingView } from './views/landingView.js';
-import { renderLegalView } from './views/legalView.js?v=2.0.0';
-import { renderPulseView } from './views/pulseView.js?v=2.0.0';
+import { renderLegalView } from './views/legalView.js';
 import APIClient from './api.js';
-import { renderAccountsView } from './views/accountsView.js?v=2.0.0';
-import { renderBudgetsView } from './views/budgetsView.js?v=2.0.0';
-import { renderInsightsView } from './views/insightsView.js?v=2.0.0';
-import { renderGoalsView } from './views/goalsView.js?v=2.0.0';
-import { renderReportsView } from './views/reportsView.js?v=2.0.0';
 class App {
   constructor() {
     this.appContainer = document.getElementById('app');
@@ -56,185 +52,107 @@ class App {
     const user = authManager.currentUser;
     if (!user) return '';
 
-    const currentHash = window.location.hash || '#dashboard';
+    const currentHash = window.location.hash || '#overview';
     const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+    const userFirstName = user.name ? user.name.split(' ')[0] : 'User';
+
+    const isOverview = currentHash.startsWith('#overview') || currentHash.startsWith('#dashboard') || currentHash === '';
+    const isPlan = currentHash.startsWith('#plan') || currentHash.startsWith('#budgets') || currentHash.startsWith('#goals') || currentHash.startsWith('#commitments');
+    const isTx = currentHash.startsWith('#transactions') || currentHash.startsWith('#money');
+    const isAccounts = currentHash.startsWith('#accounts');
+    const isProfile = currentHash.startsWith('#profile') || currentHash.startsWith('#settings');
 
     return `
-      <!-- Desktop Sidebar Navigation (>= 1024px) -->
-      <aside class="sidebar-v2" id="desktop-sidebar">
-        <!-- Sidebar Brand -->
-        <a href="#dashboard" class="sidebar-v2-brand">
-          <div class="sidebar-v2-logo-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+      <!-- Desktop Left Sidebar (>= 1024px) -->
+      <aside class="sidebar-editorial" id="desktop-sidebar">
+        <!-- Brand Section -->
+        <div class="sidebar-brand">
+          <div class="sidebar-brand-leaf">
+            <svg width="30" height="30" viewBox="0 0 32 36" fill="none">
+              <path d="M6 28C6 28 8 16 18 8C28 0 30 2 30 2C30 2 30 14 20 22C10 30 6 28 6 28Z" fill="#8C3A18"/>
+              <path d="M6 28C12 22 20 16 28 4" stroke="#FAF7F2" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
           </div>
-          <span class="sidebar-v2-brand-text">Finora</span>
-        </a>
+          <div class="sidebar-brand-title">Finora</div>
+          <div class="sidebar-brand-tagline">A calmer tomorrow.</div>
+        </div>
 
-        <!-- Sidebar Navigation Items -->
-        <nav class="sidebar-v2-nav">
-          <a href="#dashboard" class="sidebar-v2-link ${currentHash.startsWith('#dashboard') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-            <span>Dashboard</span>
+        <!-- Navigation (Editorial Table-of-Contents) -->
+        <nav class="sidebar-nav">
+          <a href="#overview" class="sidebar-link ${isOverview ? 'active' : ''}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Overview</span>
           </a>
 
-          <a href="#insights" class="sidebar-v2-link ${currentHash.startsWith('#insights') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <span>Insights</span>
+          <a href="#transactions" class="sidebar-link ${isTx ? 'active' : ''}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            <span>Money</span>
           </a>
 
-          <a href="#transactions" class="sidebar-v2-link ${currentHash.startsWith('#transactions') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-            <span>Transactions</span>
+          <a href="#accounts" class="sidebar-link ${isAccounts ? 'active' : ''}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Vault</span>
           </a>
 
-          <a href="#accounts" class="sidebar-v2-link ${currentHash.startsWith('#accounts') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <span>Accounts</span>
-          </a>
-
-          <a href="#budgets" class="sidebar-v2-link ${currentHash.startsWith('#budgets') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-            <span>Budgets</span>
-          </a>
-
-          <a href="#categories" class="sidebar-v2-link ${currentHash.startsWith('#categories') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-            <span>Categories</span>
-          </a>
-
-          <a href="#pulse" class="sidebar-v2-link pulse-highlight ${currentHash === '#pulse' ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            <span style="color:#10B981; font-weight:700;">Finora Pulse</span>
-            <span class="sidebar-v2-beta-badge">BETA</span>
-          </a>
-
-          <a href="#goals" class="sidebar-v2-link ${currentHash.startsWith('#goals') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-            <span>Goals</span>
-          </a>
-
-          <a href="#reports" class="sidebar-v2-link ${currentHash.startsWith('#reports') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-            <span>Reports</span>
-          </a>
-
-          <a href="#profile" class="sidebar-v2-link ${currentHash.startsWith('#profile') || currentHash.startsWith('#settings') ? 'active' : ''}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span>Settings</span>
-          </a>
-
-          <a href="#profile" class="sidebar-v2-link">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span>Settings</span>
+          <a href="#plan" class="sidebar-link ${isPlan ? 'active' : ''}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Plan</span>
           </a>
         </nav>
 
-        <!-- Sidebar Bottom Promo Box -->
-        <div class="sidebar-v2-promo-box">
-          <div class="sidebar-v2-promo-title">👑 Finora Premium</div>
-          <p class="sidebar-v2-promo-sub">Unlock advanced insights and premium features.</p>
-          <button class="btn btn-emerald btn-block" style="padding:0.45rem; font-size:0.78rem; font-weight:700; border-radius:10px;">Upgrade Now</button>
-        </div>
-
-        <!-- Sidebar Bottom Theme & User Control -->
-        <div class="sidebar-v2-footer">
-          <div class="sidebar-v2-darkmode-row">
-            <div style="display:flex; align-items:center; gap:0.4rem;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              <span>Dark Mode</span>
+        <!-- Bottom User Profile Area -->
+        <div class="sidebar-bottom">
+          <div class="sidebar-user-block">
+            <div class="sidebar-avatar">${userInitial}</div>
+            <div class="sidebar-user-meta">
+              <div class="sidebar-user-name">${this.escapeHTML(userFirstName)}</div>
+              <div class="sidebar-user-tag">Plan today. Live tomorrow.</div>
             </div>
-            <label class="toggle-switch-v2">
-              <input type="checkbox" checked disabled />
-              <span class="toggle-slider-v2"></span>
-            </label>
           </div>
+
+          <a href="#profile" class="sidebar-link sidebar-profile-link ${isProfile ? 'active' : ''}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Profile</span>
+          </a>
         </div>
       </aside>
 
-      <!-- Mobile Top Navbar (< 1024px) -->
-      <nav class="navbar mobile-navbar">
-        <a href="#dashboard" class="brand">
-          <img src="assets/logo.png?v=1.3.0" class="brand-logo-img" alt="Finora Logo" />
+      <!-- Mobile Top Bar (< 1024px) -->
+      <header class="mobile-top-bar">
+        <a href="#overview" class="mobile-brand">
+          <svg width="24" height="24" viewBox="0 0 32 36" fill="none">
+            <path d="M6 28C6 28 8 16 18 8C28 0 30 2 30 2C30 2 30 14 20 22C10 30 6 28 6 28Z" fill="#8C3A18"/>
+            <path d="M6 28C12 22 20 16 28 4" stroke="#FAF7F2" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
           <span>Finora</span>
         </a>
-
-        <div class="nav-actions">
-          <button class="btn btn-secondary" id="btn-feedback" style="padding:0.35rem 0.65rem; font-size:0.8rem; margin-right:0.3rem;">
-            Feedback
-          </button>
-          <button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="User Profile Menu">
-            ${userInitial}
-          </button>
+        <div class="mobile-top-actions">
+          <a href="#profile" class="mobile-avatar-btn" aria-label="Profile">${userInitial}</a>
         </div>
-
-        <div class="mobile-menu-dropdown" id="mobile-menu-dropdown">
-          <div class="mobile-menu-user-info">
-            <div class="user-avatar-lg">${userInitial}</div>
-            <div style="overflow:hidden;">
-              <div style="font-weight:700; font-size:0.95rem; color:var(--text-main); white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">
-                ${this.escapeHTML(user.name)}
-              </div>
-              <div style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">
-                ${this.escapeHTML(user.email)}
-              </div>
-            </div>
-          </div>
-          <div class="mobile-menu-divider"></div>
-          <div>
-            <label style="font-size:0.8rem; color:var(--text-muted); font-weight:600; display:block; margin-bottom:0.3rem;">Preferred Currency</label>
-            <select id="mobile-currency-select" class="currency-select" style="width:100%;">
-              <option value="INR" ${user.currency_code === 'INR' ? 'selected' : ''}>₹ INR</option>
-              <option value="USD" ${user.currency_code === 'USD' ? 'selected' : ''}>$ USD</option>
-              <option value="EUR" ${user.currency_code === 'EUR' ? 'selected' : ''}>€ EUR</option>
-              <option value="GBP" ${user.currency_code === 'GBP' ? 'selected' : ''}>£ GBP</option>
-            </select>
-          </div>
-          <div class="mobile-menu-divider"></div>
-          <button class="btn btn-danger btn-block" id="btn-mobile-logout" style="padding:0.5rem; font-size:0.85rem;">
-            Logout
-          </button>
-        </div>
-      </nav>
+      </header>
 
       <!-- Fixed Mobile Bottom Navigation Bar (< 1024px) -->
-      <div class="bottom-nav">
-        <a href="#dashboard" class="bottom-nav-item ${currentHash.startsWith('#dashboard') ? 'active' : ''}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>
-          </svg>
-          <span>Dashboard</span>
+      <nav class="mobile-bottom-nav">
+        <a href="#overview" class="mobile-bottom-nav-item ${isOverview ? 'active' : ''}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Overview</span>
         </a>
 
-        <a href="#transactions" class="bottom-nav-item ${currentHash.startsWith('#transactions') ? 'active' : ''}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-          </svg>
-          <span>Transactions</span>
+        <a href="#transactions" class="mobile-bottom-nav-item ${isTx ? 'active' : ''}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+          <span>Money</span>
         </a>
 
-        <a href="#pulse" class="bottom-nav-item ${currentHash === '#pulse' ? 'active' : ''}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-          </svg>
-          <span>Pulse</span>
+        <a href="#accounts" class="mobile-bottom-nav-item ${isAccounts ? 'active' : ''}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>Vault</span>
         </a>
 
-        <a href="#accounts" class="bottom-nav-item ${currentHash.startsWith('#accounts') ? 'active' : ''}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
-          </svg>
-          <span>Accounts</span>
+        <a href="#plan" class="mobile-bottom-nav-item ${isPlan ? 'active' : ''}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Plan</span>
         </a>
-
-        <a href="#profile" class="bottom-nav-item ${currentHash.startsWith('#profile') ? 'active' : ''}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-          </svg>
-          <span>Profile</span>
-        </a>
-      </div>
+      </nav>
 
       <!-- Feedback Modal -->
       <div class="modal-overlay" id="feedback-modal">
@@ -292,12 +210,12 @@ class App {
             </svg>
           </div>
           <h3 style="font-size:1.35rem; font-weight:800; color:var(--text-main); margin-bottom:0.2rem;">Finora</h3>
-          <p style="font-size:0.85rem; font-weight:600; color:var(--primary); margin-bottom:0.75rem;">Personal Finance Management Platform</p>
+          <p style="font-size:0.85rem; font-weight:600; color:var(--primary); margin-bottom:0.75rem;">Forward-Looking Cash Flow & Decision Platform</p>
           <div style="display:inline-block; font-size:0.75rem; font-weight:700; color:var(--text-main); background:rgba(255,255,255,0.08); border:1px solid var(--glass-border); padding:0.25rem 0.75rem; border-radius:20px; margin-bottom:1rem;">
-            Version v1.4.0
+            Version v3.0.0
           </div>
           <p style="font-size:0.85rem; color:var(--text-muted); line-height:1.5; margin-bottom:1.2rem;">
-            Track your income, expenses, and financial activity in one simple place.
+            Authoritative multi-account ledger, deterministic 30-day cash flow forecast, scheduled commitments, and forward financial decisions.
           </p>
           <button type="button" class="btn btn-primary" id="btn-done-about-modal" style="width:100%; padding:0.6rem; font-weight:700; border-radius:10px;">Close</button>
         </div>
@@ -308,7 +226,7 @@ class App {
   async handleRoute() {
     let rawHash = window.location.hash;
     if (!rawHash || rawHash === '#') {
-      rawHash = authManager.isAuthenticated() ? '#dashboard' : '#landing';
+      rawHash = authManager.isAuthenticated() ? '#overview' : '#landing';
     }
 
     const [hash, queryString] = rawHash.split('?');
@@ -329,8 +247,8 @@ class App {
       return;
     }
 
-    if (authManager.isAuthenticated() && isPublicRoute && !isLegalSection) {
-      window.location.hash = '#dashboard';
+    if (authManager.isAuthenticated() && ['#login', '#register'].includes(hash)) {
+      window.location.hash = '#overview';
       return;
     }
 
@@ -339,10 +257,18 @@ class App {
     const showAppNavbar = authManager.isAuthenticated() && !isLandingSection;
     const navbarHTML = showAppNavbar ? this.renderNavbar() : '';
 
-    this.appContainer.innerHTML = `
-      ${navbarHTML}
-      <main class="${isLandingSection ? '' : 'main-container'}" id="main-content"></main>
-    `;
+    if (showAppNavbar) {
+      this.appContainer.innerHTML = `
+        <div class="app-shell-editorial">
+          ${navbarHTML}
+          <main class="main-content-canvas" id="main-content"></main>
+        </div>
+      `;
+    } else {
+      this.appContainer.innerHTML = `
+        <main id="main-content"></main>
+      `;
+    }
 
     const mainContent = document.getElementById('main-content');
 
@@ -382,7 +308,6 @@ class App {
           if (headerSelect) headerSelect.value = previousCurrency;
           if (mobileSelect) mobileSelect.value = previousCurrency;
           if (window.showToast) window.showToast('Failed to update currency preference, reverting...', 'error');
-          else alert('Failed to update currency preference.');
         }
       };
 
@@ -408,9 +333,16 @@ class App {
         if (alertBox) alertBox.style.display = 'none';
       };
 
+      // Feedback Modal Controls
+      if (feedbackModal) {
+        feedbackModal.classList.remove('active');
+      }
       document.getElementById('btn-feedback')?.addEventListener('click', openFeedbackModal);
       document.getElementById('btn-mobile-feedback')?.addEventListener('click', openFeedbackModal);
-      document.getElementById('btn-close-feedback-modal')?.addEventListener('click', closeFeedbackModal);
+      document.getElementById('btn-close-feedback-modal')?.addEventListener('click', (e) => {
+        e?.preventDefault();
+        closeFeedbackModal();
+      });
 
       // Close modal on backdrop click
       feedbackModal?.addEventListener('click', (e) => {
@@ -419,11 +351,32 @@ class App {
 
       // About Modal Controls
       const aboutModal = document.getElementById('about-modal');
-      const closeAboutModal = () => aboutModal?.classList.remove('active');
+      const closeAboutModal = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (aboutModal) {
+          aboutModal.classList.remove('active');
+        }
+      };
+
+      // Always guarantee closed by default on load
+      if (aboutModal) {
+        aboutModal.classList.remove('active');
+      }
+
       document.getElementById('btn-close-about-modal')?.addEventListener('click', closeAboutModal);
       document.getElementById('btn-done-about-modal')?.addEventListener('click', closeAboutModal);
       aboutModal?.addEventListener('click', (e) => {
-        if (e.target === aboutModal) closeAboutModal();
+        if (e.target === aboutModal) closeAboutModal(e);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (aboutModal?.classList.contains('active')) closeAboutModal(e);
+          if (feedbackModal?.classList.contains('active')) closeFeedbackModal();
+        }
       });
 
       // Rating selector behavior
@@ -519,8 +472,25 @@ class App {
         mainContent.innerHTML = renderLegalView(hash);
         break;
 
+      case '#overview':
+      case '#dashboard':
+        await renderOverviewView(mainContent);
+        break;
+      case '#plan':
+        await renderPlanView(mainContent, queryParams);
+        break;
+      case '#budgets':
+        await renderPlanView(mainContent, { ...queryParams, tab: 'budgets' });
+        break;
+      case '#commitments':
+      case '#goals':
+        await renderPlanView(mainContent, { ...queryParams, tab: 'commitments' });
+        break;
       case '#transactions':
         await renderTransactionsView(mainContent, queryParams);
+        break;
+      case '#accounts':
+        await renderAccountsView(mainContent);
         break;
       case '#categories':
         await renderCategoriesView(mainContent);
@@ -529,30 +499,14 @@ class App {
       case '#settings':
         await renderProfileView(mainContent);
         break;
-      case '#dashboard':
-        await renderDashboardView(mainContent);
-        break;
       case '#pulse':
-        await renderPulseView(mainContent);
-        break;
-      case '#accounts':
-        await renderAccountsView(mainContent);
-        break;  
-      case '#budgets':
-        await renderBudgetsView(mainContent);
-        break;
       case '#insights':
-        await renderInsightsView(mainContent);
-        break;
-      case '#goals':
-        await renderGoalsView(mainContent);
-        break;
       case '#reports':
-        await renderReportsView(mainContent);
+        window.location.hash = '#overview';
         break;
       default:
         if (authManager.isAuthenticated()) {
-          await renderDashboardView(mainContent);
+          await renderOverviewView(mainContent);
         } else {
           renderLandingView(mainContent, 'landing');
         }
@@ -629,6 +583,7 @@ class App {
 }
 
 window.showToast = App.showToast;
+window.escapeHTML = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 document.addEventListener('DOMContentLoaded', () => {
   const app = new App();
@@ -640,6 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.serviceWorker.register('/sw.js')
         .then((reg) => {
           console.log('[Finora PWA] Service Worker registered successfully scope:', reg.scope);
+          reg.update();
         })
         .catch((err) => {
           console.warn('[Finora PWA] Service Worker registration failed:', err);

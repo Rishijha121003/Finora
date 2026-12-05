@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, DateTime, func
+from sqlalchemy import Column, String, DateTime, Numeric, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -11,6 +11,7 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     currency_code = Column(String(10), nullable=False, default="INR")
+    safety_buffer = Column(Numeric(12, 2), nullable=False, default=0.00)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -19,15 +20,5 @@ class User(Base):
     transactions = relationship("Transaction", back_populates="user", cascade="all, delete-orphan")
     feedback_entries = relationship("Feedback", back_populates="user", cascade="all, delete-orphan")
     budgets = relationship("Budget", back_populates="user", cascade="all, delete-orphan")
-    favorites = relationship("FavoriteTransaction", back_populates="user", cascade="all, delete-orphan")
-
-    accounts = relationship(
-      "Account",
-       back_populates="user",
-       cascade="all, delete-orphan",
-    )
-    goals = relationship(
-      "Goal",
-      back_populates="user",
-      cascade="all, delete-orphan",
-    )
+    accounts = relationship("Account", back_populates="user", cascade="all, delete-orphan")
+    commitments = relationship("ScheduledCommitment", back_populates="user", cascade="all, delete-orphan")

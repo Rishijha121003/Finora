@@ -78,15 +78,15 @@ def upgrade() -> None:
         unique=False,
     )
 
-    op.add_column(
-        "transactions",
-        sa.Column(
-            "account_id",
-            sa.String(length=36),
-            sa.ForeignKey("accounts.id", ondelete="RESTRICT"),
-            nullable=True,
-        ),
-    )
+    with op.batch_alter_table("transactions") as batch_op:
+        batch_op.add_column(
+            sa.Column(
+                "account_id",
+                sa.String(length=36),
+                sa.ForeignKey("accounts.id", ondelete="RESTRICT", name="fk_transactions_account_id"),
+                nullable=True,
+            )
+        )
 
 
 def downgrade() -> None:

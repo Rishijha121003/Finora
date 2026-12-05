@@ -1,411 +1,478 @@
+// Finora 3.0 Settings & Profile View — Quiet, Minimal Editorial Layout
 import APIClient from '../api.js';
 import { authManager } from '../auth.js';
+import { escapeHTML, CURRENCY_SYMBOLS } from '../currency.js';
 
 export async function renderProfileView(container) {
   const user = authManager.currentUser;
   if (!user) return;
 
-  const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+  const userName = user.name || 'User';
+  const userEmail = user.email || '';
+  const currencyCode = user.currency_code || 'INR';
+  const currencySymbol = CURRENCY_SYMBOLS[currencyCode] || currencyCode;
+  const safetyBuffer = (user.safety_buffer !== undefined && user.safety_buffer !== null) ? user.safety_buffer : '0.00';
 
   container.innerHTML = `
-    <div class="profile-container" style="max-width:720px; margin:0 auto; padding-bottom:4rem;">
-      <!-- Profile Page Header -->
-      <div class="profile-page-header">
-        <h1 class="profile-title">Settings & Profile</h1>
-        <p class="profile-subtitle">Manage your account preferences, security settings, and data privacy</p>
-      </div>
-
-      <div id="profile-message" class="profile-alert" style="display:none; margin-bottom:1.5rem;"></div>
-
-      <form id="profile-form">
-        <!-- 1. PROFILE SECTION -->
-        <div class="profile-section" style="margin-top:0;">
-          <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Profile</div>
-          <div class="profile-group-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:12px; overflow:hidden;">
-            <!-- Name Row -->
-            <div style="padding:1rem 1.25rem; display:flex; align-items:center; gap:1rem;">
-              <div class="profile-avatar-large" style="width:48px; height:48px; font-size:1.5rem; flex-shrink:0;">${userInitial}</div>
-              <div style="flex:1;">
-                <label for="profile-name" style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:600; margin-bottom:0.2rem;">Full Name</label>
-                <input type="text" id="profile-name" value="${escapeHTML(user.name)}" required style="width:100%; background:transparent; border:none; color:var(--text-main); font-size:1rem; font-weight:600; outline:none; padding:0;" />
-              </div>
-            </div>
-            <div style="height:1px; background:var(--glass-border); margin:0 1.25rem;"></div>
-            <!-- Email Row -->
-            <div style="padding:1rem 1.25rem; display:flex; align-items:center; gap:1rem;">
-              <div style="width:48px; flex-shrink:0; display:flex; justify-content:center; color:var(--text-muted);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-              </div>
-              <div style="flex:1;">
-                <span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:600; margin-bottom:0.2rem;">Email Address</span>
-                <span style="display:block; font-size:1rem; color:var(--text-muted); font-weight:500;">${escapeHTML(user.email)}</span>
-              </div>
-            </div>
-          </div>
+    <div class="profile-editorial-container">
+      <!-- 1. Header Section -->
+      <header class="ledger-header-row profile-header-row">
+        <div>
+          <h1 class="ledger-title">Settings &amp; Profile</h1>
+          <p class="ledger-subtitle">Manage your account credentials, financial preferences, and security.</p>
         </div>
+      </header>
 
-        <!-- 2. PREFERENCES SECTION -->
-        <div class="profile-section" style="margin-top:2rem;">
-          <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Preferences</div>
-          <div class="profile-group-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:12px; overflow:hidden; padding:0.5rem 1.25rem;">
-            <div style="display:flex; align-items:center; gap:1rem; padding:0.5rem 0;">
-              <div style="width:24px; flex-shrink:0; display:flex; justify-content:center; color:var(--text-muted);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-              </div>
-              <div style="flex:1; display:flex; justify-content:space-between; align-items:center;">
-                <label for="profile-currency" style="font-size:0.95rem; font-weight:500; color:var(--text-main);">Currency</label>
-                <select id="profile-currency" style="background:transparent; color:var(--text-main); border:none; outline:none; font-size:0.95rem; font-weight:600; text-align:right; cursor:pointer; direction:rtl;">
-                  <option value="INR" ${user.currency_code === 'INR' ? 'selected' : ''}>INR (₹)</option>
-                  <option value="USD" ${user.currency_code === 'USD' ? 'selected' : ''}>USD ($)</option>
-                  <option value="EUR" ${user.currency_code === 'EUR' ? 'selected' : ''}>EUR (€)</option>
-                  <option value="GBP" ${user.currency_code === 'GBP' ? 'selected' : ''}>GBP (£)</option>
-                </select>
-              </div>
-            </div>
+      <div class="profile-sections-flow">
+        <!-- ===================================================================
+             SECTION 1: YOUR ACCOUNT (STATIC EDITORIAL INFORMATION)
+             =================================================================== -->
+        <section class="profile-section" aria-labelledby="section-account-title">
+          <div class="profile-section-meta">
+            <h2 id="section-account-title" class="profile-section-heading">Your account</h2>
+            <p class="profile-section-subheading">Personal details and sign-in credentials associated with this workspace.</p>
           </div>
-          <div style="display:flex; justify-content:flex-end; margin-top:0.75rem;">
-            <button type="submit" id="btn-save-profile" class="btn btn-primary" style="padding:0.6rem 1.25rem; font-size:0.9rem; border-radius:8px;">
-              Save Changes
-            </button>
-          </div>
-        </div>
-      </form>
 
-      <!-- 3. SECURITY SECTION -->
-      <div class="profile-section" style="margin-top:2rem;">
-        <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Security</div>
-        <div class="profile-group-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:12px; overflow:hidden;">
-          <form id="change-password-form" style="padding:1.25rem;">
-            <div id="change-pwd-alert" style="display:none; padding:0.65rem; border-radius:8px; margin-bottom:1rem; font-size:0.85rem;"></div>
-
-            <div class="form-group" style="margin-bottom:1rem;">
-              <label style="display:block; font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-bottom:0.4rem;" for="pwd-current">Current Password</label>
-              <div style="position:relative;">
-                <input type="password" id="pwd-current" class="form-control" placeholder="••••••••" required style="padding-right:2.5rem; background:rgba(15,23,42,0.4);" />
-                <button type="button" class="btn-toggle-pwd" data-target="pwd-current" style="position:absolute; right:0.6rem; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text-muted); cursor:pointer;">👁️</button>
+          <div class="profile-section-content">
+            <div class="profile-editorial-surface">
+              <div class="profile-static-row">
+                <span class="profile-static-label">Full name</span>
+                <span class="profile-static-value" id="profile-display-name">${escapeHTML(userName)}</span>
+              </div>
+              <div class="profile-static-divider"></div>
+              <div class="profile-static-row">
+                <span class="profile-static-label">Email address</span>
+                <span class="profile-static-value" id="profile-display-email">${escapeHTML(userEmail)}</span>
               </div>
             </div>
-            <div class="form-group" style="margin-bottom:1rem;">
-              <label style="display:block; font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-bottom:0.4rem;" for="pwd-new">New Password (min 8 chars)</label>
-              <div style="position:relative;">
-                <input type="password" id="pwd-new" class="form-control" placeholder="••••••••" minlength="8" required style="padding-right:2.5rem; background:rgba(15,23,42,0.4);" />
-                <button type="button" class="btn-toggle-pwd" data-target="pwd-new" style="position:absolute; right:0.6rem; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text-muted); cursor:pointer;">👁️</button>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             SECTION 2: FINANCIAL PREFERENCES
+             =================================================================== -->
+        <section class="profile-section" aria-labelledby="section-preferences-title">
+          <div class="profile-section-meta">
+            <h2 id="section-preferences-title" class="profile-section-heading">Financial preferences</h2>
+            <p class="profile-section-subheading">Set your global display currency and establish the cash reserve threshold for your runway projections.</p>
+          </div>
+
+          <div class="profile-section-content">
+            <form id="preferences-form" novalidate>
+              <div class="profile-editorial-surface">
+                <!-- Display Currency Row -->
+                <div class="profile-control-row">
+                  <div class="profile-control-meta">
+                    <label for="profile-currency" class="profile-control-title">Display currency</label>
+                    <span class="profile-control-desc">Primary currency code for balances, accounts, and projections.</span>
+                  </div>
+                  <div class="profile-control-input-wrap">
+                    <select id="profile-currency" class="form-control finora-select profile-select" aria-label="Display currency">
+                      <option value="INR" ${currencyCode === 'INR' ? 'selected' : ''}>INR (₹)</option>
+                      <option value="USD" ${currencyCode === 'USD' ? 'selected' : ''}>USD ($)</option>
+                      <option value="EUR" ${currencyCode === 'EUR' ? 'selected' : ''}>EUR (€)</option>
+                      <option value="GBP" ${currencyCode === 'GBP' ? 'selected' : ''}>GBP (£)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="profile-static-divider"></div>
+
+                <!-- Minimum Safety Buffer Row -->
+                <div class="profile-control-row">
+                  <div class="profile-control-meta">
+                    <label for="profile-safety-buffer" class="profile-control-title">Minimum safety buffer</label>
+                    <span class="profile-control-desc">Runway projections flag a warning when your balance dips below this floor.</span>
+                  </div>
+                  <div class="profile-control-input-wrap">
+                    <div class="input-currency-box">
+                      <span class="currency-prefix-tag" id="buffer-currency-tag">${currencySymbol}</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        id="profile-safety-buffer"
+                        class="form-control profile-buffer-input"
+                        value="${safetyBuffer}"
+                        placeholder="0.00"
+                        aria-label="Minimum safety buffer"
+                      />
+                    </div>
+                    <div id="safety-buffer-error" class="profile-inline-error" style="display:none;" role="alert"></div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="form-group" style="margin-bottom:1.25rem;">
-              <label style="display:block; font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-bottom:0.4rem;" for="pwd-confirm">Confirm New Password</label>
-              <div style="position:relative;">
-                <input type="password" id="pwd-confirm" class="form-control" placeholder="••••••••" minlength="8" required style="padding-right:2.5rem; background:rgba(15,23,42,0.4);" />
-                <button type="button" class="btn-toggle-pwd" data-target="pwd-confirm" style="position:absolute; right:0.6rem; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text-muted); cursor:pointer;">👁️</button>
+
+              <!-- Primary Save Action Row -->
+              <div class="profile-action-bar">
+                <div id="preferences-status" class="profile-status-message" style="display:none;" role="status"></div>
+                <button type="submit" id="btn-save-preferences" class="btn-terracotta">
+                  <span>Save changes</span>
+                </button>
               </div>
-            </div>
-            <div style="display:flex; justify-content:flex-end;">
-              <button type="submit" id="btn-submit-change-pwd" class="btn btn-primary" style="padding:0.6rem 1.25rem; font-size:0.9rem; border-radius:8px;">
-                Update Password
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+            </form>
+          </div>
+        </section>
 
-      <!-- 4. YOUR DATA SECTION -->
-      <div class="profile-section" style="margin-top:2rem;">
-        <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Your Data</div>
-        <div class="profile-group-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:12px; overflow:hidden;">
-          
-          <div style="padding:1rem 1.25rem; display:flex; justify-content:space-between; align-items:center;">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <!-- ===================================================================
+             SECTION 3: SECURITY (STEPWISE VISUAL PROGRESSION)
+             =================================================================== -->
+        <section class="profile-section" aria-labelledby="section-security-title">
+          <div class="profile-section-meta">
+            <h2 id="section-security-title" class="profile-section-heading">Security</h2>
+            <p class="profile-section-subheading">Update your password with a progressive verification sequence to protect your account.</p>
+          </div>
+
+          <div class="profile-section-content">
+            <form id="security-form" novalidate>
+              <div class="profile-editorial-surface">
+                <!-- Step 1: Current Password -->
+                <div class="profile-security-row">
+                  <div class="profile-security-header">
+                    <span class="security-step-badge">1</span>
+                    <div>
+                      <label for="pwd-current" class="profile-control-title">Current password</label>
+                      <span class="profile-control-desc">Verify your existing account credentials.</span>
+                    </div>
+                  </div>
+                  <div class="profile-security-field">
+                    <div class="password-input-wrapper">
+                      <input
+                        type="password"
+                        id="pwd-current"
+                        class="form-control profile-pwd-input"
+                        placeholder="Enter current password"
+                        autocomplete="current-password"
+                        required
+                      />
+                      <button type="button" class="password-toggle-btn btn-toggle-pwd" data-target="pwd-current" aria-label="Toggle password visibility">
+                        <svg class="eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="eye-hide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                      </button>
+                    </div>
+                    <div id="pwd-current-error" class="profile-inline-error" style="display:none;" role="alert"></div>
+                  </div>
+                </div>
+
+                <div class="profile-static-divider"></div>
+
+                <!-- Step 2: New Password -->
+                <div class="profile-security-row">
+                  <div class="profile-security-header">
+                    <span class="security-step-badge">2</span>
+                    <div>
+                      <label for="pwd-new" class="profile-control-title">New password</label>
+                      <span class="profile-control-desc">Must be at least 8 characters long.</span>
+                    </div>
+                  </div>
+                  <div class="profile-security-field">
+                    <div class="password-input-wrapper">
+                      <input
+                        type="password"
+                        id="pwd-new"
+                        class="form-control profile-pwd-input"
+                        placeholder="Create new password"
+                        minlength="8"
+                        autocomplete="new-password"
+                        required
+                      />
+                      <button type="button" class="password-toggle-btn btn-toggle-pwd" data-target="pwd-new" aria-label="Toggle password visibility">
+                        <svg class="eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="eye-hide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                      </button>
+                    </div>
+                    <div id="pwd-new-error" class="profile-inline-error" style="display:none;" role="alert"></div>
+                  </div>
+                </div>
+
+                <div class="profile-static-divider"></div>
+
+                <!-- Step 3: Confirm New Password -->
+                <div class="profile-security-row">
+                  <div class="profile-security-header">
+                    <span class="security-step-badge">3</span>
+                    <div>
+                      <label for="pwd-confirm" class="profile-control-title">Confirm new password</label>
+                      <span class="profile-control-desc">Repeat new password to confirm.</span>
+                    </div>
+                  </div>
+                  <div class="profile-security-field">
+                    <div class="password-input-wrapper">
+                      <input
+                        type="password"
+                        id="pwd-confirm"
+                        class="form-control profile-pwd-input"
+                        placeholder="Repeat new password"
+                        minlength="8"
+                        autocomplete="new-password"
+                        required
+                      />
+                      <button type="button" class="password-toggle-btn btn-toggle-pwd" data-target="pwd-confirm" aria-label="Toggle password visibility">
+                        <svg class="eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="eye-hide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                      </button>
+                    </div>
+                    <div id="pwd-confirm-error" class="profile-inline-error" style="display:none;" role="alert"></div>
+                  </div>
+                </div>
               </div>
-              <span style="font-size:0.95rem; font-weight:500;">Export Financial History</span>
-            </div>
-            <button type="button" id="btn-export-csv" class="btn btn-secondary" style="padding:0.4rem 0.8rem; font-size:0.85rem; border-radius:6px; min-height:0;">
-              Export CSV
-            </button>
+
+              <!-- Security Action Row -->
+              <div class="profile-action-bar">
+                <div id="security-status" class="profile-status-message" style="display:none;" role="status"></div>
+                <button type="submit" id="btn-update-password" class="btn-secondary-editorial">
+                  <span>Update password</span>
+                </button>
+              </div>
+            </form>
           </div>
-
-          <div style="height:1px; background:var(--glass-border); margin:0 1.25rem;"></div>
-
-          <a href="#privacy" style="display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; text-decoration:none; color:var(--text-main);">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
-              <span style="font-size:0.95rem; font-weight:500;">Privacy Policy</span>
-            </div>
-            <div style="color:var(--text-muted);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
-          </a>
-
-          <div style="height:1px; background:var(--glass-border); margin:0 1.25rem;"></div>
-
-          <a href="#terms" style="display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; text-decoration:none; color:var(--text-main);">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></div>
-              <span style="font-size:0.95rem; font-weight:500;">Terms of Service</span>
-            </div>
-            <div style="color:var(--text-muted);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
-          </a>
-        </div>
-      </div>
-
-      <!-- 5. SUPPORT & SESSION SECTION -->
-      <div class="profile-section" style="margin-top:2rem;">
-        <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Support &amp; Session</div>
-        <div class="profile-group-card" style="background:var(--bg-card); border:1px solid var(--glass-border); border-radius:12px; overflow:hidden;">
-          
-          <div id="btn-profile-feedback" role="button" tabindex="0" style="display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; cursor:pointer;">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
-              <span style="font-size:0.95rem; font-weight:500;">Give Feedback</span>
-            </div>
-            <div style="color:var(--text-muted);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
-          </div>
-
-          <div style="height:1px; background:var(--glass-border); margin:0 1.25rem;"></div>
-
-          <div id="btn-profile-about" role="button" tabindex="0" style="display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; cursor:pointer;">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div>
-              <span style="font-size:0.95rem; font-weight:500;">About Finora</span>
-            </div>
-            <div style="color:var(--text-muted);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
-          </div>
-
-          <div style="height:1px; background:var(--glass-border); margin:0 1.25rem;"></div>
-
-          <div id="btn-profile-logout" role="button" tabindex="0" style="display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; cursor:pointer; color:var(--text-main);">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></div>
-              <span style="font-size:0.95rem; font-weight:500;">Logout</span>
-            </div>
-          </div>
-
-          <div id="btn-profile-install-pwa" role="button" tabindex="0" style="display:none; justify-content:space-between; align-items:center; padding:1rem 1.25rem; cursor:pointer; border-top:1px solid var(--glass-border);">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-              <div style="color:var(--primary);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
-              <span style="font-size:0.95rem; font-weight:600; color:var(--primary);">Install Finora App</span>
-            </div>
-            <div style="color:var(--primary);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 6. DANGER ZONE -->
-      <div class="profile-section" style="margin-top:2.5rem; margin-bottom: 2rem;">
-        <div class="profile-section-title" style="margin-bottom:0.5rem; font-size:0.8rem; font-weight:700; color:#F43F5E; text-transform:uppercase; letter-spacing:0.5px;">Danger Zone</div>
-        <div class="profile-group-card" style="background:rgba(244,63,94,0.03); border:1px solid rgba(244,63,94,0.3); border-radius:12px; overflow:hidden; padding:1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-          <div style="flex:1; min-width:200px;">
-            <h4 style="font-size:0.95rem; font-weight:700; color:#F43F5E; margin:0 0 0.25rem 0;">Delete Account</h4>
-            <p style="font-size:0.82rem; color:var(--text-muted); margin:0; line-height:1.4;">Permanently erase your account and all data.</p>
-          </div>
-          <button type="button" id="btn-open-delete-account-modal" class="btn btn-danger" style="padding:0.6rem 1rem; font-size:0.85rem; border-radius:8px;">
-            Delete Account
-          </button>
-        </div>
-      </div>
-
-      <!-- Delete Account Confirmation Modal (v1.4.0) -->
-      <div class="modal-overlay" id="delete-account-modal">
-        <div class="modal" style="max-width:440px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="font-size:1.2rem; font-weight:800; color:#F43F5E; margin:0;">Permanently Delete Account?</h3>
-            <button type="button" class="btn" id="btn-close-delete-account-modal" style="padding:0.2rem 0.5rem; font-size:1.3rem; border:none; background:transparent; color:var(--text-muted); cursor:pointer;">&times;</button>
-          </div>
-          <p style="font-size:0.85rem; color:var(--text-muted); line-height:1.5; margin-bottom:1.2rem;">
-            This action <strong>cannot be undone</strong>. All your transaction history, budgets, custom categories, and personal preferences will be permanently wiped.
-          </p>
-          <form id="delete-account-form">
-            <div id="delete-account-alert" style="display:none; padding:0.65rem; border-radius:8px; margin-bottom:1rem; font-size:0.85rem; background:rgba(244,63,94,0.15); color:#F43F5E; border:1px solid rgba(244,63,94,0.3);"></div>
-            <div class="form-group" style="margin-bottom:1.2rem;">
-              <label class="form-label" style="display:block; font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-bottom:0.4rem;">Type your password to confirm:</label>
-              <input type="password" id="delete-account-password" class="form-control" style="width:100%;" required placeholder="••••••••" />
-            </div>
-            <div style="display:flex; gap:0.75rem;">
-              <button type="button" class="btn btn-secondary" id="btn-cancel-delete-account" style="flex:1;">Cancel</button>
-              <button type="submit" id="btn-confirm-delete-account" class="btn btn-danger" style="flex:1; font-weight:700;">Delete Account</button>
-            </div>
-          </form>
-        </div>
+        </section>
       </div>
     </div>
   `;
 
-  // Attach Password Eye Toggle Listener
+  // =========================================================================
+  // INTERACTIVE BEHAVIORS & EVENT LISTENERS
+  // =========================================================================
+
+  // 1. Live Currency Prefix Update on Dropdown Change
+  const currencySelect = document.getElementById('profile-currency');
+  const bufferCurrencyTag = document.getElementById('buffer-currency-tag');
+  currencySelect?.addEventListener('change', (e) => {
+    const code = e.target.value;
+    const sym = CURRENCY_SYMBOLS[code] || code;
+    if (bufferCurrencyTag) {
+      bufferCurrencyTag.textContent = sym;
+    }
+  });
+
+  // 2. Password Visibility Toggles
   container.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-target');
       const input = document.getElementById(targetId);
+      const eyeShow = btn.querySelector('.eye-show');
+      const eyeHide = btn.querySelector('.eye-hide');
       if (input) {
-        if (input.type === 'password') {
-          input.type = 'text';
-          btn.textContent = '🙈';
-        } else {
-          input.type = 'password';
-          btn.textContent = '👁️';
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        btn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+        if (eyeShow && eyeHide) {
+          eyeShow.style.display = isPassword ? 'none' : 'block';
+          eyeHide.style.display = isPassword ? 'block' : 'none';
         }
       }
     });
   });
 
-  // Attach Change Password Form Listener
-  document.getElementById('change-password-form')?.addEventListener('submit', async (e) => {
+  // 3. Financial Preferences Submit Handler
+  document.getElementById('preferences-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const alertDiv = document.getElementById('change-pwd-alert');
-    const submitBtn = document.getElementById('btn-submit-change-pwd');
-    const currentPwd = document.getElementById('pwd-current').value;
-    const newPwd = document.getElementById('pwd-new').value;
-    const confirmPwd = document.getElementById('pwd-confirm').value;
+    const saveBtn = document.getElementById('btn-save-preferences');
+    const statusMsg = document.getElementById('preferences-status');
+    const bufferErr = document.getElementById('safety-buffer-error');
+    const bufferInput = document.getElementById('profile-safety-buffer');
 
-    alertDiv.style.display = 'none';
+    // Reset error & status states
+    if (bufferErr) {
+      bufferErr.style.display = 'none';
+      bufferErr.textContent = '';
+    }
+    if (statusMsg) {
+      statusMsg.style.display = 'none';
+      statusMsg.className = 'profile-status-message';
+      statusMsg.textContent = '';
+    }
 
-    if (newPwd !== confirmPwd) {
-      alertDiv.style.background = 'rgba(244, 63, 94, 0.15)';
-      alertDiv.style.color = '#F43F5E';
-      alertDiv.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-      alertDiv.textContent = 'New password and confirmation do not match.';
-      alertDiv.style.display = 'block';
+    const currency_code = currencySelect ? currencySelect.value : 'INR';
+    const rawBufferVal = bufferInput ? bufferInput.value.trim() : '0';
+    const safety_buffer = parseFloat(rawBufferVal);
+
+    if (isNaN(safety_buffer) || safety_buffer < 0) {
+      if (bufferErr) {
+        bufferErr.textContent = 'Safety buffer must be a non-negative amount.';
+        bufferErr.style.display = 'block';
+      }
+      bufferInput?.focus();
       return;
     }
 
     try {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Updating...';
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<span>Saving...</span>';
+      }
+
+      await APIClient.updateProfile({
+        currency_code,
+        safety_buffer,
+        name: user.name || ''
+      });
+
+      // Update current user state
+      if (authManager.currentUser) {
+        authManager.currentUser.currency_code = currency_code;
+        authManager.currentUser.safety_buffer = safety_buffer;
+      }
+
+      // Synchronize topbar / mobile currency dropdowns if present
+      const headerSelect = document.getElementById('header-currency-select');
+      const mobileSelect = document.getElementById('mobile-currency-select');
+      if (headerSelect) headerSelect.value = currency_code;
+      if (mobileSelect) mobileSelect.value = currency_code;
+
+      if (statusMsg) {
+        statusMsg.textContent = 'Preferences saved successfully.';
+        statusMsg.className = 'profile-status-message success';
+        statusMsg.style.display = 'block';
+        setTimeout(() => {
+          if (statusMsg) statusMsg.style.display = 'none';
+        }, 4000);
+      }
+
+      if (window.showToast) {
+        window.showToast('Preferences saved.', 'success');
+      }
+    } catch (err) {
+      if (statusMsg) {
+        statusMsg.textContent = err.message || 'Failed to save preferences.';
+        statusMsg.className = 'profile-status-message error';
+        statusMsg.style.display = 'block';
+      }
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<span>Save changes</span>';
+      }
+    }
+  });
+
+  // 4. Security (Change Password) Submit Handler
+  document.getElementById('security-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById('btn-update-password');
+    const secStatus = document.getElementById('security-status');
+    const curErr = document.getElementById('pwd-current-error');
+    const newErr = document.getElementById('pwd-new-error');
+    const confErr = document.getElementById('pwd-confirm-error');
+
+    const curInput = document.getElementById('pwd-current');
+    const newInput = document.getElementById('pwd-new');
+    const confInput = document.getElementById('pwd-confirm');
+
+    // Reset all error elements
+    [curErr, newErr, confErr].forEach(el => {
+      if (el) {
+        el.style.display = 'none';
+        el.textContent = '';
+      }
+    });
+    if (secStatus) {
+      secStatus.style.display = 'none';
+      secStatus.className = 'profile-status-message';
+      secStatus.textContent = '';
+    }
+
+    const currentPwd = curInput ? curInput.value : '';
+    const newPwd = newInput ? newInput.value : '';
+    const confirmPwd = confInput ? confInput.value : '';
+
+    let hasValidationError = false;
+
+    if (!currentPwd) {
+      if (curErr) {
+        curErr.textContent = 'Please enter your current password.';
+        curErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    }
+
+    if (!newPwd) {
+      if (newErr) {
+        newErr.textContent = 'Please enter a new password.';
+        newErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    } else if (newPwd.length < 8) {
+      if (newErr) {
+        newErr.textContent = 'New password must be at least 8 characters long.';
+        newErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    } else if (currentPwd && newPwd === currentPwd) {
+      if (newErr) {
+        newErr.textContent = 'New password must be different from current password.';
+        newErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    }
+
+    if (!confirmPwd) {
+      if (confErr) {
+        confErr.textContent = 'Please confirm your new password.';
+        confErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    } else if (newPwd && confirmPwd && newPwd !== confirmPwd) {
+      if (confErr) {
+        confErr.textContent = 'New password and confirmation do not match.';
+        confErr.style.display = 'block';
+      }
+      hasValidationError = true;
+    }
+
+    if (hasValidationError) {
+      return;
+    }
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span>Updating...</span>';
+      }
 
       await APIClient.changePassword({
         current_password: currentPwd,
         new_password: newPwd
       });
 
-      if (window.showToast) window.showToast('Password updated successfully!', 'success');
-      alertDiv.style.background = 'rgba(16, 185, 129, 0.15)';
-      alertDiv.style.color = '#10b981';
-      alertDiv.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-      alertDiv.textContent = 'Password updated successfully!';
-      alertDiv.style.display = 'block';
-      document.getElementById('change-password-form').reset();
-    } catch (err) {
-      alertDiv.style.background = 'rgba(244, 63, 94, 0.15)';
-      alertDiv.style.color = '#F43F5E';
-      alertDiv.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-      alertDiv.textContent = err.message || 'Failed to update password.';
-      alertDiv.style.display = 'block';
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Update Password';
-    }
-  });
+      // Clear input fields on success
+      document.getElementById('security-form')?.reset();
 
-  // Attach CSV Export Handler
-  document.getElementById('btn-export-csv')?.addEventListener('click', async () => {
-    try {
-      if (window.showToast) window.showToast('Preparing CSV download...', 'info');
-      await APIClient.exportTransactionsCsv({ range_type: 'all' });
-      if (window.showToast) window.showToast('CSV export downloaded successfully!', 'success');
-    } catch (err) {
-      if (window.showToast) window.showToast(err.message || 'Export failed', 'error');
-    }
-  });
-
-  // Attach Delete Account Modal Handlers
-  const deleteModal = document.getElementById('delete-account-modal');
-  const openDeleteBtn = document.getElementById('btn-open-delete-account-modal');
-  const closeDeleteBtn = document.getElementById('btn-close-delete-account-modal');
-  const cancelDeleteBtn = document.getElementById('btn-cancel-delete-account');
-
-  openDeleteBtn?.addEventListener('click', () => deleteModal?.classList.add('active'));
-  closeDeleteBtn?.addEventListener('click', () => deleteModal?.classList.remove('active'));
-  cancelDeleteBtn?.addEventListener('click', () => deleteModal?.classList.remove('active'));
-
-  document.getElementById('delete-account-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const password = document.getElementById('delete-account-password').value;
-    const alertDiv = document.getElementById('delete-account-alert');
-    const submitBtn = document.getElementById('btn-confirm-delete-account');
-
-    alertDiv.style.display = 'none';
-
-    try {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Deleting...';
-
-      await APIClient.deleteAccount({ password });
-      deleteModal?.classList.remove('active');
-      if (window.showToast) window.showToast('Account permanently deleted', 'info');
-      authManager.logout();
-    } catch (err) {
-      alertDiv.textContent = err.message || 'Incorrect password.';
-      alertDiv.style.display = 'block';
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Delete Account';
-    }
-  });
-
-  // Attach Existing Handlers
-  const installBtn = document.getElementById('btn-profile-install-pwa');
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-
-  if (!isStandalone && window.deferredPWAInstallPrompt) {
-    if (installBtn) installBtn.style.display = 'block';
-  }
-
-  installBtn?.addEventListener('click', async () => {
-    if (window.deferredPWAInstallPrompt) {
-      window.deferredPWAInstallPrompt.prompt();
-      const { outcome } = await window.deferredPWAInstallPrompt.userChoice;
-      if (outcome === 'accepted') {
-        installBtn.style.display = 'none';
-      }
-      window.deferredPWAInstallPrompt = null;
-    }
-  });
-
-  document.getElementById('btn-profile-about')?.addEventListener('click', () => {
-    document.getElementById('about-modal')?.classList.add('active');
-  });
-
-  document.getElementById('btn-profile-feedback')?.addEventListener('click', () => {
-    document.getElementById('feedback-modal')?.classList.add('active');
-  });
-
-  document.getElementById('btn-profile-logout')?.addEventListener('click', () => {
-    authManager.logout();
-  });
-
-  document.getElementById('profile-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msgDiv = document.getElementById('profile-message');
-    const saveBtn = document.getElementById('btn-save-profile');
-    msgDiv.style.display = 'none';
-
-    const updatedName = document.getElementById('profile-name').value.trim();
-    const updatedCurrency = document.getElementById('profile-currency').value;
-
-    try {
-      saveBtn.disabled = true;
-      saveBtn.textContent = 'Saving...';
-
-      const updatedUser = await APIClient.updateProfile({
-        name: updatedName,
-        currency_code: updatedCurrency
+      // Reset password toggle icons back to hidden state
+      container.querySelectorAll('.btn-toggle-pwd').forEach(btn => {
+        const targetId = btn.getAttribute('data-target');
+        const input = document.getElementById(targetId);
+        const eyeShow = btn.querySelector('.eye-show');
+        const eyeHide = btn.querySelector('.eye-hide');
+        if (input) input.type = 'password';
+        if (eyeShow) eyeShow.style.display = 'block';
+        if (eyeHide) eyeHide.style.display = 'none';
       });
-      authManager.currentUser = updatedUser;
 
-      if (window.showToast) window.showToast('Profile updated successfully!', 'success');
-      msgDiv.className = 'profile-alert success';
-      msgDiv.textContent = 'Profile updated successfully!';
-      msgDiv.style.display = 'block';
+      if (secStatus) {
+        secStatus.textContent = 'Password updated successfully.';
+        secStatus.className = 'profile-status-message success';
+        secStatus.style.display = 'block';
+        setTimeout(() => {
+          if (secStatus) secStatus.style.display = 'none';
+        }, 4000);
+      }
+
+      if (window.showToast) {
+        window.showToast('Password updated.', 'success');
+      }
     } catch (err) {
-      if (window.showToast) window.showToast(err.message || 'Failed to update profile.', 'error');
-      msgDiv.className = 'profile-alert error';
-      msgDiv.textContent = err.message || 'Failed to update profile.';
-      msgDiv.style.display = 'block';
+      if (secStatus) {
+        secStatus.textContent = err.message || 'Failed to update password. Check your current password.';
+        secStatus.className = 'profile-status-message error';
+        secStatus.style.display = 'block';
+      }
     } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Save Account Preferences';
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<span>Update password</span>';
+      }
     }
   });
-}
-
-function escapeHTML(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
